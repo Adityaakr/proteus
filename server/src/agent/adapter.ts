@@ -436,10 +436,21 @@ export const NO_FLOOR_RULE =
  * A model reply that talks about a seller limit ("our floor", "the lowest we can go", "can't go any lower than") is
  * refused and the deterministic reply is used: the no-floor rule is enforced in code, not only in the prompt.
  */
-export const FLOOR_HINT_RE = /\b(?:floor price|floor(?: is| of| at| for)? ?[$₹\d]|(?:our|my|the seller'?s?|their|price|pricing) floor|walk[- ]?away|reserve price|bottom line|rock[- ]bottom|(?:our|my|the seller'?s?|their) lowest|(?:our|my|the seller'?s?|their) (?:minimum|limit|bottom)\b(?!\s+(?:orders?|quantity|qty|run|batch|pieces|pcs|units|items|per)\b|\s*(?:is|of)?\s*\d[\d,.]*\s*(?!(?:usdc|usd|inr|dollars?|rupees?|rs|k|for|each|total|in|at|and|or|but|so|with)\b)[a-z])|(?:our|my|the seller'?s?|their) margins?|below (?:our |my |the seller'?s? |their )?costs?|lowest (?:we|i|the seller) (?:can|could|will) (?:go|do|accept|offer)|can(?:'t|not| not) go (?:any )?lower|as low as (?:we|i) can go|cost price|minimum price)\b/i;
+const POSSESSIVE = String.raw`(?:our|my|the seller['’]?s?|their)`;
+const QUANTITY_NOUNS = ["pieces?", "pcs?", "units?", "items?", "per", "each"];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export function hintsAtFloor(reply: string): boolean {
-  return FLOOR_HINT_RE.test(reply);
+function floorHintRe(unitLabel?: string): RegExp {
+  const label = unitLabel?.trim();
+  const nouns = [...QUANTITY_NOUNS, ...(label ? [escapeRe(label), escapeRe(pluralUnit(label))] : [])].join("|");
+  return new RegExp(
+    String.raw`\b(?:floor price|floor(?: is| of| at| for)? ?[$₹\d]|(?:${POSSESSIVE}|price|pricing) floor|walk[- ]?away|reserve price|bottom line|rock[- ]bottom|${POSSESSIVE} lowest|${POSSESSIVE} (?:minimum|limit|bottom)\b(?!\s+(?:orders?|quantity|qty|run|batch)\b|\s*(?:is|of)?\s*\d[\d,.]*\s*(?:${nouns})\b)|${POSSESSIVE} margins?|below (?:${POSSESSIVE} )?costs?|lowest (?:we|i|the seller) (?:can|could|will) (?:go|do|accept|offer)|can(?:['’]t|not| not) go (?:any )?lower|as low as (?:we|i) can go|cost price|minimum price)\b`,
+    "i",
+  );
+}
+
+export function hintsAtFloor(reply: string, unitLabel?: string): boolean {
+  return floorHintRe(unitLabel).test(reply);
 }
 
 /** The NEGOTIATION section of a reply prompt (public facts only). */

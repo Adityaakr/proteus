@@ -100,7 +100,7 @@ export function createAnthropicAdapter(): AgentAdapter {
           return { reply: fallback, steps };
         }
         // The seller's limits stay private in code too: a reply that talks about a floor or a lowest price is not sent.
-        if (hintsAtFloor(text)) {
+        if (hintsAtFloor(text, input.unitLabel)) {
           steps.push({ at: iso(), label: "Model reply rejected (spoke of a price limit), used deterministic reply", state: "blocked" });
           return { reply: fallback, steps };
         }
