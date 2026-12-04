@@ -130,7 +130,7 @@ describe("the price-free filter", () => {
   });
 
   it("removes figure-free limit idioms, unasked concession promises and non-Latin text", () => {
-    for (const x of ["I can't come down any further.", "That's as far as I can go.", "I can knock a bit more off if you commit.", "We're flexible if you order more.", "हम आठ सौ डॉलर पर कर सकते हैं।", "We could do ८५० for the lot."]) {
+    for (const x of ["I can't come down any further.", "That's as far as I can go.", "I can knock a bit more off if you commit.", "We're flexible if you order more.", "हम आठ सौ डॉलर पर कर सकते हैं।", "We could do ८५० for the lot.", "We can do it for ｓｅｖｅｎ ｈｕｎｄｒｅｄ.", "We can do it for eigh\u200Bt."]) {
       expect(stripPriceTalk(x, "tee").text, x).toBe("");
     }
     expect(stripPriceTalk("Merci, happy to help with your café order.", "tee").text).toBe("Merci, happy to help with your café order.");

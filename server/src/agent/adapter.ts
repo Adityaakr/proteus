@@ -484,7 +484,7 @@ const PRICE_TALK_RE = new RegExp(
 
 /** A model's text on a negotiation turn with every sentence that states or implies a price removed. */
 export function stripPriceTalk(text: string, unitLabel?: string): { text: string; dropped: string[] } {
-  const sentences = text.replace(/—/g, ",").split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+  const sentences = text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/—/g, ",").split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
   const kept: string[] = [];
   const dropped: string[] = [];
   for (const x of sentences) (PRICE_TALK_RE.test(x) || hintsAtFloor(x, unitLabel) ? dropped : kept).push(x);
