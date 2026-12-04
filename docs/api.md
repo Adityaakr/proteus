@@ -142,8 +142,8 @@ reply is the policy's own sentence; a model only writes the conversation around 
   priced under rules the seller has since changed is dropped from the table in favour of the fresh list option.
 - **The floor stays private.** Prompts carry only the public offers and the agent's stance, with no figure from the
   negotiation. On a price turn a model never states a price: every sentence it writes that carries a figure (digits,
-  amounts or numbers in words, percentages, dates) or talks about price, discounts, offers, budgets or limits is
-  removed, and the price statement is the concession policy's own sentence
+  amounts or numbers in words, percentages, dates), talks about price, discounts, offers, budgets, limits or moving on
+  price, or is not in Latin script is removed, and the price statement is the concession policy's own sentence
   ([`composeNegotiationReply`](../server/src/agent/rule-based.ts)), so neither the buyer's number nor a phrase about a
   limit can reach the buyer as the agent's offer. Answers from the seller's site to other questions in the same message
   ("$850? What colours?") follow it. On other turns a model reply that quotes a figure not in the offers, or talks about

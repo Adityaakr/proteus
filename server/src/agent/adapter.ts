@@ -473,9 +473,12 @@ export function negotiationSection(input: Pick<ComposeInput, "negotiation" | "un
 }
 
 /**
- * A sentence a model may not write on a negotiation turn: any figure (digits, a currency sign, an amount, number or
- * date word) or any talk of price, cost, offers, budgets or limits. The price statement on those turns is the
- * concession policy's own sentence, so a model sentence like this is never needed and is removed.
+ * A sentence a model may not write on a negotiation turn: any figure (digits in any script, a currency sign, an amount,
+ * number or date word), any talk of price, cost, offers, budgets, limits or movement ("come down", "knock off"), or any
+ * letters outside Latin script (the word list is English-only). The price statement on those turns is the concession
+ * policy's own sentence, so a model sentence like this is never needed and is removed. A false positive only costs a
+ * pleasantry. stripPriceTalk tests NFKC-normalised text with format characters removed, so fullwidth or
+ * zero-width-split words still match.
  */
 const PRICE_TALK_RE = new RegExp(
   String.raw`[\p{N}$₹€£¥%]|(?=\p{L})\P{Script=Latin}|\b(?:usdc?|inr|eurc?|dollars?|bucks|cents?|rupees?|paise|lakhs?|crores?|grand|k|hundreds?|thousands?|millions?|billions?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozens?|half|percent|per ?cent|discount\w*|cheap\w*|expensive|pric\w*|cost\w*|rates?|quot\w*|offer\w*|deals?|bargain\w*|afford\w*|budget\w*|totals?|sums?|amounts?|fees?|pay\w*|spend\w*|charg\w*|bill\w*|cuts?|lower\w*|reduc\w*|sharpen\w*|drop\w*|rebate\w*|markdown\w*|floor\w*|minimum\w*|lowest|limit\w*|bottom|reserve\w*|walk[- ]?away|margins?|room|best|final|until|expir\w*|deadline\w*|valid\w*|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:come|go|move|bring|coming|going|moving|bringing|came|went|moved|brought)\s+(?:it\s+|that\s+)?down|further|budg\w*|flexib\w*|knock\w*|shav\w*|trim\w*|slash\w*|off|less|better|wiggle|sweeten\w*|bucks?|as far as|stretch\w*|halfway|meet in the middle|work with (?:you|your)|special)\b`,
