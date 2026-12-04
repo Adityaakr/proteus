@@ -680,7 +680,7 @@ const TEST_TAG: Record<string, { label: string; tone: "success" | "warn" | "dang
 };
 
 function TestCheck({ ok, children }: { ok: boolean; children: React.ReactNode }) {
-  return <li>{ok ? <CheckCircle2 size={14} className={b.ok} aria-hidden /> : <XCircle size={14} className={b.bad} aria-hidden />} {children}</li>;
+  return <li>{ok ? <CheckCircle2 size={14} className={b.ok} aria-hidden /> : <XCircle size={14} className={b.bad} aria-hidden />}<span className="sr-only">{ok ? "Passed: " : "Failed: "}</span> {children}</li>;
 }
 
 function TestCard({ view, result, onResult }: { view: BuilderImport; result: TestNegotiation | null; onResult: (r: TestNegotiation) => void }) {

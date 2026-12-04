@@ -377,10 +377,10 @@ export function negotiationLines(m: PublicMove, unitLabel: string, view?: PriceV
   if (!o) return lines;
   switch (m.kind) {
     case "accepted":
-      lines.push(m.reason === "closing" ? `We are close, so let's meet at your price: ${deal(o)}. You can accept it now.` : `Yes, I can do ${deal(o)}. You can accept it now.`);
+      lines.push(`${m.reason === "closing" ? `We are close, so let's meet at your price: ${deal(o)}.` : `Yes, I can do ${deal(o)}.`} You can accept it now${until ? `; that price stands${until}` : ""}.`);
       break;
     case "approval_required":
-      lines.push(`${sentence(deal(o))} is above what I can agree on my own. I have sent it to the seller for approval. You can still accept one of the standing options meanwhile.`);
+      lines.push(`${sentence(deal(o))} is above what I can agree on my own, so it needs the seller's approval: request a quote for it and I will send it to the seller to approve${until ? ` (the price stands${until})` : ""}. You can still accept one of the standing options meanwhile.`);
       break;
     case "countered":
       lines.push(sentence(`${m.ask ? `I can't do ${deal(m.ask)}, but ` : ""}I can come down to ${deal(o)}${until ? `, and that price stands${until}` : ""}.`));
@@ -404,7 +404,7 @@ export function negotiationLines(m: PublicMove, unitLabel: string, view?: PriceV
           lines.push(`For an order of this size I keep the standard price: ${deal(o)}.${volume ? ` A larger order of ${volume.units.toLocaleString()} ${pluralUnit(unitLabel)} gets a better unit price.` : ""}`);
           break;
         case "fits_budget":
-          lines.push(`${sentence(deal(o))} already fits the budget you gave me, so I'm holding the price there.${gives.length ? ` If you can offer ${giveOr}, I can look at it again.` : ""}`);
+          lines.push(`${sentence(deal(o))} already fits the budget you gave me, so I'm holding the price there${until ? `; it stands${until}` : ""}.${gives.length ? ` If you can offer ${giveOr}, I can look at it again.` : ""}`);
           break;
         case "fishing":
           lines.push(`I price each order on what it brings rather than from a set discount. Right now I'm at ${deal(o)}${until}.${gives.length ? ` If you can offer ${giveOr}, I can sharpen it.` : ""}`);
@@ -424,9 +424,12 @@ export function negotiationLines(m: PublicMove, unitLabel: string, view?: PriceV
   return lines;
 }
 
+/** What the built-in reply says when buyer text tried to change the seller's policy. */
+export const INJECTION_NOTICE = "I can only offer packages that clear the seller's commercial policy. That policy is set by the seller and I cannot change it from this conversation, and I do not share the seller's costs.";
+
 /** The instruction both models get whenever NEGOTIATION is present. */
 export const NEGOTIATION_RULE =
-  "If NEGOTIATION is not none, it is the agent's position on price this turn, decided by the seller's rules in code: say it in your own words with exactly its figures and expiry, ask for what it lists in return, and keep its stance (held: no lower price now; final: best and final until the expiry; paused: stop discussing price until the buyer brings something new such as a firm order, a date or more units). Never offer any other price, discount or percentage.";
+  "If NEGOTIATION is not none, the agent's price this turn is decided by the seller's rules in code, and the system adds that exact price statement (offer, expiry and what it asks in return) right after your text, followed by any answers from WEBSITE FACTS. This overrides the instructions about OPTIONS: write only one to three short sentences of conversation that fit its stance (held: no lower price now; final: best and final; paused: price talk waits until the buyer brings something new such as a firm order, a date or more units), and never present OPTIONS. Write no numbers, amounts, prices, percentages, dates or discounts, and do not talk about price, cost, offers, budgets or limits at all: any sentence that does is removed.";
 
 /** Applies to every reply, with or without NEGOTIATION. */
 export const NO_FLOOR_RULE =
@@ -453,29 +456,41 @@ export function hintsAtFloor(reply: string, unitLabel?: string): boolean {
   return floorHintRe(unitLabel).test(reply);
 }
 
-/** The NEGOTIATION section of a reply prompt (public facts only). */
+/**
+ * The NEGOTIATION section of a reply prompt: the stance only, with no figure at all. The price statement itself is
+ * written in code (negotiationLines) and added after the model's text, so a model never states a price on these turns.
+ */
 export function negotiationSection(input: Pick<ComposeInput, "negotiation" | "unitLabel" | "view">): string {
   const m = input.negotiation;
   if (!m || !m.offer) return "NEGOTIATION: none";
-  const qty = (c: { units: bigint }) => `${c.units.toLocaleString()} ${unitFor(c.units, input.unitLabel)}`;
-  const deal = (c: PublicCandidate) => `${qty(c)} for ${offerTotalText(c, input.view)}`;
   return [
-    "NEGOTIATION (the agent's position on price; keep it exactly):",
+    "NEGOTIATION (the agent's position on price; the system states the price itself, after your text):",
     `- stance: ${m.kind} (${m.reason})${m.final ? ", best and final" : ""}`,
-    `- the buyer asked for: ${m.ask ? deal(m.ask) : "a better price, without naming one"}`,
-    `- the agent's offer: ${deal(m.offer)}${m.expiresAt !== undefined ? `, standing until ${expiryText(m.expiresAt)}` : ""}`,
-    `- ask in return: ${m.give.map((g) => giveText(g, input.unitLabel)).join("; ") || "nothing"}`,
+    `- the buyer named a price: ${m.ask ? "yes" : "no"}`,
+    `- something is asked in return: ${m.give.length ? "yes" : "no"}`,
     `- the buyer asked for the lowest price: ${m.fishing ? "yes (do not give or hint at one)" : "no"}`,
-    `- say this, in your own words: ${JSON.stringify(negotiationLines(m, input.unitLabel, input.view).join(" "))}`,
   ].join("\n");
 }
 
-/** The figures a reply may quote because the negotiation lines contain them (amounts, the expiry date and time). */
-export function negotiationFigures(input: Pick<ComposeInput, "negotiation" | "unitLabel" | "view">, re: RegExp): string[] {
-  if (!input.negotiation) return [];
-  const text = negotiationLines(input.negotiation, input.unitLabel, input.view).join(" ");
-  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
-  return [...figuresOf(text), ...(text.match(g) ?? [])];
+/**
+ * A sentence a model may not write on a negotiation turn: any figure (digits, a currency sign, an amount, number or
+ * date word) or any talk of price, cost, offers, budgets or limits. The price statement on those turns is the
+ * concession policy's own sentence, so a model sentence like this is never needed and is removed.
+ */
+const PRICE_TALK_RE = new RegExp(
+  String.raw`[\d$₹€£¥%]|\b(?:usdc?|inr|eurc?|dollars?|bucks|cents?|rupees?|paise|lakhs?|crores?|grand|k|hundreds?|thousands?|millions?|billions?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozens?|half|percent|per ?cent|discount\w*|cheap\w*|expensive|pric\w*|cost\w*|rates?|quot\w*|offer\w*|deals?|bargain\w*|afford\w*|budget\w*|totals?|sums?|amounts?|fees?|pay\w*|spend\w*|charg\w*|bill\w*|cuts?|lower\w*|reduc\w*|sharpen\w*|drop\w*|rebate\w*|markdown\w*|floor\w*|minimum\w*|lowest|limit\w*|bottom|reserve\w*|walk[- ]?away|margins?|room|best|final|until|expir\w*|deadline\w*|valid\w*|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b`,
+  "i",
+);
+
+/** A model's text on a negotiation turn with every sentence that states or implies a price removed. */
+export function stripPriceTalk(text: string, unitLabel?: string): { text: string; dropped: string[] } {
+  const sentences = text.replace(/—/g, ",").split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+  const kept: string[] = [];
+  const dropped: string[] = [];
+  for (const x of sentences) (PRICE_TALK_RE.test(x) || hintsAtFloor(x, unitLabel) ? dropped : kept).push(x);
+  // Belt and braces: what is left may not hint at a limit even across sentences.
+  const out = kept.join(" ");
+  return hintsAtFloor(out, unitLabel) ? { text: "", dropped: sentences } : { text: out, dropped };
 }
 
 /** Every figure an offer's unit price may be written as ("$0.85", "$0.850"), the first being how prompts state it. */

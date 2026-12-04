@@ -107,8 +107,8 @@ A buyer who asks for a kind of product the seller does not list ("i want caps" a
 
 One concession policy ([`packages/domain/src/concession.ts`](../packages/domain/src/concession.ts)) decides every price
 the agent offers, counters or accepts, in every channel: web chat, the embed, the store, WhatsApp, MCP
-`proteus_negotiate`, `POST /counter`, the mock site and the seller's test negotiation. The adapters only put its
-decision into words; the rule-based reply says it verbatim.
+`proteus_negotiate`, `POST /counter`, the mock site and the seller's test negotiation. The price statement in every
+reply is the policy's own sentence; a model only writes the conversation around it (see "The floor stays private").
 
 - **When it runs.** On `POST /counter`, and on a chat message that pushes on price: a price of the buyer's own
   ("can you do $850?"), "any discount?", "too expensive", "what's your lowest price?", or a budget below the standing
@@ -132,17 +132,29 @@ decision into words; the rule-based reply says it verbatim.
   After `stallRounds` such rounds the agent makes a best and final offer that stands until `expiresAt`; after that it
   pauses price talk. A commitment, a date or more units resumes it. After `maxRounds` price rounds the next offer is
   final.
-- **Expiry.** An agent offer below list stands for `offerTtlSeconds`. `POST /quotes` on it after that answers 409
-  "That offer stood until 5 Dec 2026, 12:00 UTC and has expired. Ask the agent for a fresh offer." List-price offers
-  do not expire this way.
-- **The floor stays private.** Prompts carry only the public offers and the agent's position; a model reply that
-  quotes a figure not in them, or talks about a floor, a minimum or the lowest price, is replaced by the deterministic
-  reply. A price below the floor is answered like any other low price (countered or held), never with a refusal that
+- **Expiry.** An agent offer below list, and a buyer price the agent accepts below list, stands for
+  `offerTtlSeconds`; the deadline the buyer is shown (also on a best and final or a paused offer for a new quantity) is
+  the one recorded, and repeating an offer never extends it. `POST /quotes` on it after that answers 409 "That offer
+  stood until 5 Dec 2026, 12:00 UTC and has expired. Ask the agent for a fresh offer.", also when a later turn has
+  taken the card off the table. A buyer who comes back and takes the same price again gets it for a fresh period. The
+  deadline is checked last, just before the quote is stored. A discounted agent price whose record is gone (the
+  negotiation keeps the latest 32) counts as expired. List-price offers do not expire this way, and an agent offer
+  priced under rules the seller has since changed is dropped from the table in favour of the fresh list option.
+- **The floor stays private.** Prompts carry only the public offers and the agent's stance, with no figure from the
+  negotiation. On a price turn a model never states a price: every sentence it writes that carries a figure (digits,
+  amounts or numbers in words, percentages, dates) or talks about price, discounts, offers, budgets or limits is
+  removed, and the price statement is the concession policy's own sentence
+  ([`composeNegotiationReply`](../server/src/agent/rule-based.ts)), so neither the buyer's number nor a phrase about a
+  limit can reach the buyer as the agent's offer. Answers from the seller's site to other questions in the same message
+  ("$850? What colours?") follow it. On other turns a model reply that quotes a figure not in the offers, or talks about
+  a floor, a minimum or the lowest price, is replaced by the deterministic reply. A price below the floor is answered like any other low price (countered or held), never with a refusal that
   would locate the floor. The seller's decision log (sealed) records each round with the walk-away, this buyer's limit
   and the leverage behind it.
 
 The negotiation memory is `negotiations.concession` (rounds, concessions given, stall count, the buyer's last price, a
-final offer and offer expiries); the seller view returns it as `concession`.
+final offer and offer expiries); the seller view returns it as `concession`. Each price round's turns, decision log and
+the negotiation's candidates and concession state are written in one transaction, so a decision the buyer sees always
+names an offer the negotiation holds.
 
 Per-product settings: `PATCH /api/app/products/:id/policy` with `negotiation` (each field optional; sent fields replace
 the stored ones; `null` resets to the defaults). They are tactics within the limits, so they are not part of the policy

@@ -175,14 +175,16 @@ describe("what a model sees: the reply prompts", () => {
     });
   }
 
-  it("states the agent's position and what to ask in return", () => {
+  it("gives the model the stance only, never a figure from the negotiation", () => {
     const s = chatSession();
     s.say("We need 100 tees.");
     const t = s.say("Too pricey. $700?");
+    expect(t.move?.kind).toBe("countered");
     const prompt = anthropicReplyPrompt(t.input).content;
-    expect(prompt).toMatch(/NEGOTIATION \(the agent's position on price; keep it exactly\):/);
-    expect(prompt).toMatch(/- stance: countered \(first_concession\)/);
-    expect(prompt).toMatch(/- ask in return: a firm order now/);
+    const section = prompt.slice(prompt.indexOf("NEGOTIATION ("), prompt.indexOf("OTHER PRODUCTS"));
+    expect(section).toMatch(/- stance: countered \(first_concession\)/);
+    expect(section).not.toMatch(/\d/);
+    expect(section).not.toContain("$");
     expect(prompt).not.toMatch(FLOOR_FIGURES);
   });
 

@@ -205,7 +205,11 @@ export interface PriceAsk {
 }
 
 const AMOUNT = String.raw`(\d[\d,]*(?:\.\d+)?)(\s?k\b)?`;
-const PER_UNIT = String.raw`^\s*(?:\/\s*\w+|per\b|each\b|a (?:piece|pc|unit)\b|apiece\b)`;
+/** "each", "apiece", "a piece", or per / "/" followed by the unit or a generic unit word; never "per month" or "/year". */
+const perUnit = (unitLabel: string) => {
+  const unit = unitLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(String.raw`^\s*(?:each\b|apiece\b|a (?:piece|pc|unit)\b|(?:\/|per\b)\s*(?:an? |one )?(?:${unit}s?|units?|pieces?|pcs?|items?)\b)`, "i");
+};
 /** Words before an amount the buyer offers ("can you do $850"), ranked above budget words ("our budget is $1,000"). */
 const OFFER_WORD = /\b(?:do|take|accept|pay|offer|how about|meet (?:me|us) at|match|deal at)\s*$/i;
 const ASK_WORD = /\b(?:do|take|accept|pay|offer|at|for|how about|meet (?:me|us) at|match|deal at|quoted|max(?:imum)?|budget(?: is| of)?|only have|can spend|up to)\s*$/i;
@@ -223,6 +227,7 @@ const num = (s: string, k?: string) => {
 export function readPriceAsk(text: string, units: bigint | undefined, unitLabel: string, currency: "USD" | "INR" = "USD"): PriceAsk | undefined {
   const pct = text.match(/\b(\d{1,2}(?:\.\d+)?)\s?(?:%|percent)\s*(?:off|discount|lower|less|cheaper)/i);
   const unitWords = new RegExp(String.raw`^\s*(?:${unitLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?|units?|pcs|pieces|items|pairs|packs|sets|bars|answers|resolutions|calls|requests|%|percent|x\b|days?|weeks?|months?|years?|hours?|people|employees|staff|members)\b`, "i");
+  const perUnitRe = perUnit(unitLabel);
   type Found = { at: number; value: number; inr: boolean; per: boolean; asked: number };
   const found: Found[] = [];
   const add = (re: RegExp, inr: boolean | "view", bare = false) => {
@@ -234,7 +239,7 @@ export function readPriceAsk(text: string, units: bigint | undefined, unitLabel:
       if (bare && unitWords.test(after)) continue;
       const before = text.slice(Math.max(0, m.index! - 24), m.index!);
       if (bare && !ASK_WORD.test(before)) continue;
-      found.push({ at: m.index!, value, inr: inr === "view" ? currency === "INR" : inr, per: new RegExp(PER_UNIT, "i").test(after), asked: OFFER_WORD.test(before) ? 2 : ASK_WORD.test(before) ? 1 : 0 });
+      found.push({ at: m.index!, value, inr: inr === "view" ? currency === "INR" : inr, per: perUnitRe.test(after), asked: OFFER_WORD.test(before) ? 2 : ASK_WORD.test(before) ? 1 : 0 });
     }
   };
   add(new RegExp(String.raw`\$\s?${AMOUNT}`, "gi"), false);
@@ -247,9 +252,10 @@ export function readPriceAsk(text: string, units: bigint | undefined, unitLabel:
   const pick = [...found].sort((a, b) => b.asked - a.asked || a.at - b.at)[0]!;
   const total = pick.per ? (units ? pick.value * Number(units) : NaN) : pick.value;
   if (!Number.isFinite(total) || total <= 0) return undefined;
-  const fixed = (n: number, d: number) => BigInt(Math.round(n * 10 ** d));
+  const scaled = Math.round(total * 10 ** (pick.inr ? 2 : 6));
+  if (!Number.isFinite(scaled) || scaled <= 0) return undefined;
   const via = pick.asked === 2 ? "offer" : pick.asked === 1 ? "named" : "amount";
-  return pick.inr ? { totalInr: fixed(total, 2), via } : { total: fixed(total, 6), via };
+  return pick.inr ? { totalInr: BigInt(scaled), via } : { total: BigInt(scaled), via };
 }
 
 /* ------------------------------------------------------------------ */
@@ -358,14 +364,32 @@ export function reviveConcession(v: unknown): ConcessionState {
     ...(lastAsk ? { lastAsk } : {}),
     ...(fin && typeof finExp === "number" ? { final: { ...fin, expiresAt: finExp } } : {}),
     ...(typeof o.pausedAt === "number" ? { pausedAt: o.pausedAt } : {}),
-    offers: Array.isArray(o.offers) ? (o.offers as unknown[]).filter((x): x is { candidateId: string; expiresAt: number } => Boolean(x) && typeof (x as { candidateId?: unknown }).candidateId === "string" && typeof (x as { expiresAt?: unknown }).expiresAt === "number").slice(-12) : [],
+    offers: Array.isArray(o.offers) ? (o.offers as unknown[]).filter((x): x is { candidateId: string; expiresAt: number } => Boolean(x) && typeof (x as { candidateId?: unknown }).candidateId === "string" && typeof (x as { expiresAt?: unknown }).expiresAt === "number").slice(-MAX_OFFER_RECORDS) : [],
   };
 }
+
+/** How many offer expiry records a negotiation keeps (one per candidate, newest last). */
+const MAX_OFFER_RECORDS = 32;
 
 /** When an agent counteroffer stopped standing (unix ms), or undefined if it is not one or still stands. */
 export function expiredOffer(s: ConcessionState, candidateId: string, now: number): number | undefined {
   const o = [...s.offers].reverse().find((x) => x.candidateId === candidateId);
   return o && o.expiresAt < now ? o.expiresAt : undefined;
+}
+
+/**
+ * Whether a candidate can no longer be quoted because the price the agent agreed on it lapsed: the expiry (unix ms) its
+ * record shows, or 0 when it is a price below list from this negotiation (an agent counteroffer or an accepted buyer
+ * price) whose record is gone, so a missing record never means "no deadline". List-price candidates never lapse, and
+ * neither does anything in a negotiation that never had a price round (no concession state).
+ */
+export function lapsedOffer(ctx: Pick<EvaluationContext, "product" | "fx">, s: ConcessionState, c: Candidate, now: number): number | undefined {
+  const record = [...s.offers].reverse().find((x) => x.candidateId === c.candidateId);
+  if (record) return record.expiresAt < now ? record.expiresAt : undefined;
+  if (s.rounds === 0 && s.offers.length === 0) return undefined;
+  if (c.origin !== "seller_counter" && c.origin !== "counter") return undefined;
+  const tier = ctx.product.tiers.find((t) => t.id === c.tierId);
+  return tier && c.prepaidTotal < listTotalFor(ctx, tier, c.units) ? 0 : undefined;
 }
 
 /* ------------------------------------------------------------------ */
@@ -543,8 +567,18 @@ export function negotiatePrice(input: PriceRoundInput): { move: NegotiationMove;
   const gives = givesFor(product, units, signals);
   const ttl = style.offerTtlSeconds * 1000;
   const remember = (s: ConcessionState): ConcessionState => ({ ...s, signals: keptSignals(signals), ...(askTotal !== undefined ? { lastAsk: { units, total: askTotal } } : {}) });
-  /** Records when an agent concession stops standing; list-price offers never expire. */
-  const arm = (s: ConcessionState, c: Candidate, expiresAt: number) => (c.prepaidTotal < list ? [...s.offers, { candidateId: c.candidateId, expiresAt }].slice(-12) : s.offers);
+  /** Records when an agent concession stops standing (one record per candidate); list-price offers never expire. */
+  const arm = (s: ConcessionState, c: Candidate, expiresAt: number) => (c.prepaidTotal < list ? [...s.offers.filter((o) => o.candidateId !== c.candidateId), { candidateId: c.candidateId, expiresAt }].slice(-MAX_OFFER_RECORDS) : s.offers);
+  /**
+   * The deadline a price below list stands until: its own record while that still stands (repeating an offer never
+   * extends it), else `fallback`, which is then recorded. List-price offers have none.
+   */
+  const deadline = (s: ConcessionState, c: Candidate, fallback: number): { expiresAt?: number; offers: ConcessionState["offers"] } => {
+    if (c.prepaidTotal >= list) return { offers: s.offers };
+    const own = [...s.offers].reverse().find((o) => o.candidateId === c.candidateId)?.expiresAt;
+    if (own !== undefined && own >= now) return { expiresAt: own, offers: s.offers };
+    return { expiresAt: fallback, offers: arm(s, c, fallback) };
+  };
 
   // Whether this round earns a concession: there is room for this buyer, it is not the opening, and the buyer brought
   // something (the first push on price counts; after that, only something new does).
@@ -561,7 +595,9 @@ export function negotiatePrice(input: PriceRoundInput): { move: NegotiationMove;
   const fair = small ? list : list - (list * BigInt(style.acceptWithinBps)) / 10_000n;
   const accept = (reason: MoveReason, c: Candidate): { move: NegotiationMove; state: ConcessionState } => {
     const { final: _f, pausedAt: _p, ...rest } = state;
-    return { move: { kind: c.status === "approval_required" ? "approval_required" : "accepted", reason, ...(askCandidate ? { ask: askCandidate } : {}), offer: c, give: [], final: false, fishing }, state: remember({ ...rest, rounds: input.opening ? state.rounds : state.rounds + 1, stall: 0 }) };
+    // An accepted price below list is quotable: it stands for a fresh period, even if the same figure lapsed earlier.
+    const d = deadline(state, c, now + ttl);
+    return { move: { kind: c.status === "approval_required" ? "approval_required" : "accepted", reason, ...(askCandidate ? { ask: askCandidate } : {}), offer: c, give: [], final: false, fishing, ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt } : {}) }, state: remember({ ...rest, offers: d.offers, rounds: input.opening ? state.rounds : state.rounds + 1, stall: 0 }) };
   };
   if (askTotal !== undefined && askCandidate && askCandidate.status !== "rejected") {
     if (askTotal >= list) return accept("fair_ask", listOffer);
@@ -576,7 +612,9 @@ export function negotiatePrice(input: PriceRoundInput): { move: NegotiationMove;
 
   const rounds = state.rounds + 1;
   if (state.pausedAt !== undefined && !newGive) {
-    return { move: { ...common, kind: "paused", reason: "paused", offer: candidateAt(standing), final: true, ...(state.final ? { expiresAt: state.final.expiresAt } : {}) }, state: remember({ ...state, rounds }) };
+    const offer = candidateAt(standing);
+    const d = deadline(state, offer, state.final?.expiresAt ?? now + ttl);
+    return { move: { ...common, kind: "paused", reason: "paused", offer, final: true, ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt } : {}) }, state: remember({ ...state, rounds, offers: d.offers }) };
   }
 
   if (grant) {
@@ -592,11 +630,14 @@ export function negotiatePrice(input: PriceRoundInput): { move: NegotiationMove;
   const stall = state.stall + 1;
   const offer = candidateAt(standing);
   if (state.final && stall > style.stallRounds) {
-    return { move: { ...common, kind: "paused", reason: "paused", offer, final: true, expiresAt: state.final.expiresAt }, state: remember({ ...state, rounds, stall, pausedAt: now }) };
+    const d = deadline(state, offer, state.final.expiresAt);
+    return { move: { ...common, kind: "paused", reason: "paused", offer, final: true, ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt } : {}) }, state: remember({ ...state, rounds, stall, pausedAt: now, offers: d.offers }) };
   }
   if (stall >= style.stallRounds || rounds >= style.maxRounds) {
-    const expiresAt = state.final?.expiresAt ?? now + ttl;
-    const s: ConcessionState = { ...state, rounds, stall, final: { units, total: offer.prepaidTotal, expiresAt }, offers: state.final ? state.offers : arm(state, offer, expiresAt) };
+    // The deadline the buyer sees is the one recorded for this offer, so a quote is refused exactly when it says.
+    const d = deadline(state, offer, state.final?.expiresAt ?? now + ttl);
+    const expiresAt = d.expiresAt ?? state.final?.expiresAt ?? now + ttl;
+    const s: ConcessionState = { ...state, rounds, stall, final: { units, total: offer.prepaidTotal, expiresAt }, offers: d.offers };
     return { move: { ...common, kind: "final", reason: stall >= style.stallRounds ? "stalled" : "max_rounds", offer, final: true, expiresAt }, state: remember(s) };
   }
   let reason: MoveReason;
@@ -608,10 +649,9 @@ export function negotiatePrice(input: PriceRoundInput): { move: NegotiationMove;
   else if (exhausted) reason = "no_room";
   else reason = "no_new_give";
   // A held concession is re-stated with its expiry; one that lapsed stands again for a fresh period.
-  const standingExpiry = [...state.offers].reverse().find((o) => o.candidateId === offer.candidateId)?.expiresAt;
-  const expiresAt = offer.prepaidTotal < list ? (standingExpiry !== undefined && standingExpiry >= now ? standingExpiry : now + ttl) : undefined;
-  const s: ConcessionState = { ...state, rounds, stall, ...(expiresAt !== undefined && expiresAt !== standingExpiry ? { offers: arm(state, offer, expiresAt) } : {}) };
-  return { move: { ...common, kind: "held", reason, offer, final: false, ...(expiresAt !== undefined ? { expiresAt } : {}) }, state: remember(s) };
+  const d = deadline(state, offer, now + ttl);
+  const s: ConcessionState = { ...state, rounds, stall, offers: d.offers };
+  return { move: { ...common, kind: "held", reason, offer, final: false, ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt } : {}) }, state: remember(s) };
 }
 
 /**

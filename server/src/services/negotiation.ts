@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ne } from "drizzle-orm";
-import { amountText, applyFx, concessionBasis, concessionJson, expiredOffer, formatUsd, getQuoteCandidates, greetingText, inrBudgetToUsdc, inrToUsdc, isPricePush, localPriceJson, mulDivFloor, negotiatePrice, offerTotalText, readPriceAsk, reviveConcession, reviveLocalPrice, sellerGreeting, toPaise, toPublicCandidate, toPublicMove, type Candidate, type ConcessionState, type CounterDecision, type CurrencyCode, type EvaluationContext, type GreetingProduct, type NegotiationMove, type PriceView, type Product, type PublicCandidate, type Requirements, pluralUnit, unitFor } from "@proteus/domain";
+import { amountText, applyFx, candidateIdFor, concessionBasis, concessionJson, formatUsd, getQuoteCandidates, greetingText, inrBudgetToUsdc, inrToUsdc, isPricePush, lapsedOffer, localPriceJson, mulDivFloor, negotiatePrice, offerTotalText, readPriceAsk, reviveConcession, reviveLocalPrice, sellerGreeting, toPaise, toPublicCandidate, toPublicMove, type Candidate, type ConcessionState, type CounterDecision, type CurrencyCode, type EvaluationContext, type GreetingProduct, type NegotiationMove, type PriceView, type Product, type PublicCandidate, type Requirements, pluralUnit, unitFor } from "@proteus/domain";
 import { displayOf } from "./currency";
 import { detectInjection, getAgentAdapter, negotiationLines, redactPersonalData, type AgentStep, type ConversationTurn, type UnlistedAsk } from "../agent";
 import { answersCustomRequest, findUnlisted, itemsText, requestedItems, sameKindListed, type ListedProduct } from "../agent/unlisted";
@@ -286,7 +286,8 @@ export async function addBuyerMessage(negId: string, content: string, currency?:
   const offers = candidates.filter((c) => c.status !== "rejected");
   const rejected = candidates.filter((c) => c.status === "rejected");
 
-  await db.insert(schema.decisions).values({
+  const decisionRows: DecisionRow[] = [];
+  decisionRows.push({
     id: id("dec"),
     orgId: lp.org.id,
     negotiationId: negId,
@@ -296,7 +297,7 @@ export async function addBuyerMessage(negId: string, content: string, currency?:
     privateBasis: await sealJson(lp.org.id, bigintsToStrings({ requirements: ext.requirements, candidates, policyVersion: lp.policy.version, costVersion: lp.cost.version })),
     publicExplanation: offers.length ? "Options priced within the seller's policy." : rejected[0]?.rules.length ? (toPublicCandidate(rejected[0]).publicReasons[0] ?? "No option cleared policy.") : "Waiting for more detail.",
   });
-  if (pricing.move && pricing.basis) await logConcession(lp, negId, pricing.move, pricing.basis, undefined);
+  if (pricing.move && pricing.basis) decisionRows.push(await concessionRow(lp, negId, pricing.move, pricing.basis, undefined));
 
   const catalog = await sellerCatalog(lp, view);
   const composed = await adapter.composeReply({ productName: lp.product.name, unitLabel: lp.product.unitLabel, requirements: ext.requirements, offers: offers.map(toPublicCandidate), rejected: rejected.map(toPublicCandidate), injectionDetected: injection, turns: convo, facts: productFacts(lp), catalog, unlisted, choices, view, ...(pricing.move ? { negotiation: toPublicMove(pricing.move) } : {}) });
@@ -305,12 +306,12 @@ export async function addBuyerMessage(negId: string, content: string, currency?:
   activity.push({ at: iso(), label: offers.length ? "Prepared offers" : "Prepared a reply", state: "done" });
 
   const payload = offers.length ? { offers: offers.map(toOffer) } : {};
-  await db.insert(schema.turns).values({ id: id("turn"), negotiationId: negId, seq: seq + 1, role: "agent", kind: offers.length ? "offers" : "message", content: await sealText(lp.org.id, composed.reply), payload: Object.keys(payload).length ? bigintsToStrings(payload) : null });
-  await db.insert(schema.agentRuns).values({ id: id("run"), orgId: lp.org.id, negotiationId: negId, adapter: adapter.name, steps: await sealJson(lp.org.id, steps), durationMs: Date.now() - started });
-  await db
-    .update(schema.negotiations)
-    .set({ requirements: bigintsToStrings(ext.requirements), candidates: bigintsToStrings(candidates), activity, status: offers.length ? "quoted" : "open", concession: concessionJson(pricing.state), updatedAt: new Date() })
-    .where(eq(schema.negotiations.id, negId));
+  await commitTurn(negId, {
+    decisions: decisionRows,
+    agentTurn: { id: id("turn"), negotiationId: negId, seq: seq + 1, role: "agent", kind: offers.length ? "offers" : "message", content: await sealText(lp.org.id, composed.reply), payload: Object.keys(payload).length ? bigintsToStrings(payload) : null },
+    run: { id: id("run"), orgId: lp.org.id, negotiationId: negId, adapter: adapter.name, steps: await sealJson(lp.org.id, steps), durationMs: Date.now() - started },
+    negotiation: { requirements: bigintsToStrings(ext.requirements), candidates: bigintsToStrings(candidates), activity, status: offers.length ? "quoted" : "open", concession: concessionJson(pricing.state), updatedAt: new Date() },
+  });
 
   // Approval-required candidates open an approval request when the buyer asks for a quote; nothing to do here.
   return negotiationView(negId);
@@ -453,8 +454,13 @@ export function chatPricing(input: ChatPricingInput): { candidates: Candidate[];
   const { ctx, requirements: req, state, prior, now } = input;
   const list = getQuoteCandidates(ctx, req);
   const live = (c: Candidate) => c.status !== "rejected";
-  // Agent counteroffers that still stand, and buyer prices the agent accepted, stay on the table.
-  const standing = prior.filter((c) => live(c) && (c.origin === "seller_counter" || c.origin === "counter") && expiredOffer(state, c.candidateId, now) === undefined);
+  // Agent counteroffers that still stand, and buyer prices the agent accepted, stay on the table: not once they lapse,
+  // and not once the seller's rules (or the rate) changed under them, so a stale offer never hides the fresh list one.
+  const fresh = (c: Candidate) => {
+    const tier = ctx.product.tiers.find((t) => t.id === c.tierId);
+    return tier !== undefined && candidateIdFor(ctx, tier, c.units, c.unitPrice) === c.candidateId;
+  };
+  const standing = prior.filter((c) => live(c) && (c.origin === "seller_counter" || c.origin === "counter") && fresh(c) && lapsedOffer(ctx, state, c, now) === undefined);
   const lastCounter = [...standing].reverse().find((c) => c.origin === "seller_counter");
   const main = list.find((c) => live(c) && c.origins.includes("requested_units")) ?? (lastCounter ? list.find((c) => live(c) && c.units === lastCounter.units) ?? lastCounter : undefined) ?? list.find((c) => c.status === "eligible");
   const agentOffer = (c: Candidate) => c.origin === "seller_counter" || c.origin === "counter";
@@ -482,9 +488,27 @@ export function chatPricing(input: ChatPricingInput): { candidates: Candidate[];
   return { candidates: merge(lead, merge(list, standing)), move, basis, state: next };
 }
 
+type DecisionRow = typeof schema.decisions.$inferInsert;
+type TurnRow = typeof schema.turns.$inferInsert;
+
+/**
+ * The writes that end a priced turn, in one transaction: the buyer's turn when it belongs to this step, the decision
+ * log, the agent's turn (and its run), and the negotiation's candidates and concession state. A failure leaves none of
+ * them, so the buyer never sees an offer, a deadline or a decision that the negotiation itself does not hold.
+ */
+export async function commitTurn(negId: string, w: { buyerTurn?: TurnRow; decisions: DecisionRow[]; agentTurn: TurnRow; run?: typeof schema.agentRuns.$inferInsert; negotiation: Partial<typeof schema.negotiations.$inferInsert> }) {
+  await db.transaction(async (tx) => {
+    if (w.buyerTurn) await tx.insert(schema.turns).values(w.buyerTurn);
+    for (const d of w.decisions) await tx.insert(schema.decisions).values(d);
+    await tx.insert(schema.turns).values(w.agentTurn);
+    if (w.run) await tx.insert(schema.agentRuns).values(w.run);
+    await tx.update(schema.negotiations).set(w.negotiation).where(eq(schema.negotiations.id, negId));
+  });
+}
+
 /** The seller's own record of a price round (sealed): the move and why the agent could make it. */
-async function logConcession(lp: LoadedProduct, negId: string, move: NegotiationMove, basis: ReturnType<typeof concessionBasis>, askText: string | undefined) {
-  await db.insert(schema.decisions).values({
+async function concessionRow(lp: LoadedProduct, negId: string, move: NegotiationMove, basis: ReturnType<typeof concessionBasis>, askText: string | undefined): Promise<DecisionRow> {
+  return {
     id: id("dec"),
     orgId: lp.org.id,
     negotiationId: negId,
@@ -494,7 +518,7 @@ async function logConcession(lp: LoadedProduct, negId: string, move: Negotiation
     summary: `${askText ? `Counter ${askText}` : "Price push in chat"}: ${move.kind} (${move.reason})${move.offer ? `, standing at ${formatUsd(move.offer.prepaidTotal)}` : ""}`,
     privateBasis: await sealJson(lp.org.id, bigintsToStrings({ move: { kind: move.kind, reason: move.reason, final: move.final, expiresAt: move.expiresAt, give: move.give, fishing: move.fishing }, ask: move.ask, offer: move.offer, alternative: move.alternative, basis, policyVersion: lp.policy.version, costVersion: lp.cost.version })),
     publicExplanation: move.kind === "rejected" ? (move.offer ? toPublicCandidate(move.offer).publicReasons[0] ?? "Outside the seller's policy." : "Outside the seller's policy.") : "Negotiated within the seller's policy.",
-  });
+  };
 }
 
 /** "50 tees for $400.00", "60 tees for $480.00" or "50 tees for ₹40,000 (≈ 431.59 USDC)": the buyer's counter in the transcript. */
@@ -534,7 +558,7 @@ export async function counter(negId: string, candidateId: string, ask: { targetT
 
   const askText = counterAskText(base, ask, lp.product.unitLabel, view);
   const buyerLine = `Counteroffer: ${askText}.`;
-  await db.insert(schema.turns).values({ id: id("turn"), negotiationId: negId, seq, role: "buyer", kind: "message", content: await sealText(lp.org.id, buyerLine) });
+  const buyerTurn: TurnRow = { id: id("turn"), negotiationId: negId, seq, role: "buyer", kind: "message", content: await sealText(lp.org.id, buyerLine) };
 
   // The seller's concession policy decides: accept, counter, hold, a best and final offer, or a pause.
   const round = {
@@ -560,9 +584,9 @@ export async function counter(negId: string, candidateId: string, ask: { targetT
   if (move.offer && move.offer.status !== "rejected") upsert(move.offer);
   if (move.alternative) upsert(move.alternative);
 
-  await logConcession(lp, negId, move, concessionBasis(round, state), askText);
+  const log = await concessionRow(lp, negId, move, concessionBasis(round, state), askText);
   const shown = move.offer ?? move.ask;
-  await db.insert(schema.turns).values({
+  const agentTurn: TurnRow = {
     id: id("turn"),
     negotiationId: negId,
     seq: seq + 1,
@@ -580,8 +604,10 @@ export async function counter(negId: string, candidateId: string, ask: { targetT
         final: move.final,
       },
     }),
-  });
-  await db.update(schema.negotiations).set({ candidates: bigintsToStrings(next), concession: concessionJson(state), updatedAt: new Date() }).where(eq(schema.negotiations.id, negId));
+  };
+  // The buyer's line, the decision and the offer it shows are stored with the candidates and concession state that
+  // make it quotable, or not at all.
+  await commitTurn(negId, { buyerTurn, decisions: [log], agentTurn, negotiation: { candidates: bigintsToStrings(next), concession: concessionJson(state), updatedAt: new Date() } });
   return negotiationView(negId);
 }
 

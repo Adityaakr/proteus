@@ -9,10 +9,12 @@ import {
   cumulativeCharge,
   concessionJson,
   domain,
+  expiryText,
   formatUsd,
   fromMicro,
   getQuoteCandidates,
   hashTerms,
+  lapsedOffer,
   mulDivFloor,
   negotiatePrice,
   productIdHash,
@@ -482,6 +484,12 @@ async function createQuote(id: string, body: Body): Promise<T.Quote> {
   const c = rec.candidates[String(body?.candidateId)];
   if (!c) notFound("Offer");
   if (c.status === "rejected") throw new ApiError(409, "That offer is not available", { error: "That offer is not available" });
+  // As on the server: an agreed price below list stands only until its expiry.
+  const lapsed = lapsedOffer(ctx(), reviveConcession(rec.concession), c, Date.now());
+  if (lapsed !== undefined) {
+    const error = lapsed > 0 ? `That offer stood until ${expiryText(lapsed)} and has expired. Ask the agent for a fresh offer.` : "That offer has expired. Ask the agent for a fresh offer.";
+    throw new ApiError(409, error, { error });
+  }
   await sleep(500);
   const qid = rid("q");
   const start = BigInt(Math.floor(Date.now() / 1000));

@@ -117,6 +117,8 @@ vi.mock("../src/db", async () => {
         return chain(() => rowsOf(t));
       },
     }),
+    // Writes here never fail, so a transaction is the same store.
+    transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(db),
   };
   return { db, schema, sql: {} };
 });

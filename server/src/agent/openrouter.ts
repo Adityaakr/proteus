@@ -1,8 +1,8 @@
 import OpenAI from "openai";
 import { formatUsd, type Requirements, pluralUnit } from "@proteus/domain";
 import { env } from "../env";
-import { acceptConsult, budgetOf, BUDGET_INR_HELP, BUDGET_USD_HELP, hintsAtFloor, negotiationFigures, openRouterReplyPrompt, unitVariants, viewFigures, CONSULT_SCHEMA, CONSULT_SYSTEM, consultContent, knowledgeFigures, unlistedLines, type AgentAdapter, type AgentStep, type ComposeInput, type ConsultInput, type ExtractInput } from "./adapter";
-import { composeRuleBased, extractRuleBased, latestBudget } from "./rule-based";
+import { acceptConsult, budgetOf, BUDGET_INR_HELP, BUDGET_USD_HELP, hintsAtFloor, openRouterReplyPrompt, unitVariants, viewFigures, CONSULT_SCHEMA, CONSULT_SYSTEM, consultContent, knowledgeFigures, unlistedLines, type AgentAdapter, type AgentStep, type ComposeInput, type ConsultInput, type ExtractInput } from "./adapter";
+import { composeNegotiationReply, composeRuleBased, extractRuleBased, isNegotiationTurn, latestBudget } from "./rule-based";
 import { requestedItems } from "./unlisted";
 
 /**
@@ -100,8 +100,6 @@ export function createOpenRouterAdapter(): AgentAdapter {
       // The seller's other products may be named with their list prices.
       for (const { detail: line } of input.catalog?.products ?? []) for (const f of line.match(FIGURE_RE) ?? []) allowed.add(norm(f));
       for (const c of [...(input.unlisted?.closest ?? []), ...(input.choices?.products ?? [])]) for (const f of c.smallestPack.match(FIGURE_RE) ?? []) allowed.add(norm(f));
-      // The negotiation's own figures (the offer, the buyer's price, the expiry date and time).
-      for (const f of negotiationFigures(input, FIGURE_RE)) allowed.add(norm(f));
       // Figures the buyer typed may be echoed back.
       for (const t of input.turns) if (t.role === "buyer") for (const f of t.content.match(FIGURE_RE) ?? []) allowed.add(norm(f));
       try {
@@ -115,6 +113,12 @@ export function createOpenRouterAdapter(): AgentAdapter {
           ],
         });
         const text = (res.choices[0]?.message.content ?? "").trim();
+        // A price turn: the model writes only the conversation; the price statement is the concession policy's own.
+        if (isNegotiationTurn(input)) {
+          const { reply, dropped } = composeNegotiationReply(input, text);
+          steps.push(dropped.length ? { at: iso(), label: "Model sentences about price removed; the price is stated by the seller's rules", state: "blocked", detail: String(dropped.length) } : { at: iso(), label: `Reply drafted by ${model}; the price is stated by the seller's rules`, state: "done" });
+          return { reply, steps };
+        }
         const figures = text.match(FIGURE_RE) ?? [];
         const ok = (f: string) => allowed.has(f) || allowed.has(norm(f)) || allowed.has(f.replace(/\.00$/, "")) || allowed.has(norm(f).replace(/\.00$/, ""));
         const invented = figures.filter((f) => !ok(f));

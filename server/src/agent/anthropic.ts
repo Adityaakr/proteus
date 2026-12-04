@@ -1,7 +1,7 @@
 import { formatUsd, type Requirements, pluralUnit } from "@proteus/domain";
 import { askClaude, CLAUDE_FOR } from "../lib/claude";
-import { acceptConsult, anthropicReplyPrompt, budgetOf, BUDGET_INR_HELP, BUDGET_USD_HELP, hintsAtFloor, negotiationFigures, viewFigures, CONSULT_SCHEMA, CONSULT_SYSTEM, consultContent, knowledgeFigures, unlistedLines, type AgentAdapter, type AgentStep, type ComposeInput, type ConsultInput, type ExtractInput } from "./adapter";
-import { composeRuleBased, extractRuleBased, latestBudget } from "./rule-based";
+import { acceptConsult, anthropicReplyPrompt, budgetOf, BUDGET_INR_HELP, BUDGET_USD_HELP, hintsAtFloor, viewFigures, CONSULT_SCHEMA, CONSULT_SYSTEM, consultContent, knowledgeFigures, unlistedLines, type AgentAdapter, type AgentStep, type ComposeInput, type ConsultInput, type ExtractInput } from "./adapter";
+import { composeNegotiationReply, composeRuleBased, extractRuleBased, isNegotiationTurn, latestBudget } from "./rule-based";
 import { requestedItems } from "./unlisted";
 
 /**
@@ -86,12 +86,17 @@ export function createAnthropicAdapter(): AgentAdapter {
         allowedNumbers.add(formatUsd(input.requirements.budget));
         allowedNumbers.add(formatUsd(input.requirements.budget, 0));
       }
-      for (const f of negotiationFigures(input, FIGURES)) allowedNumbers.add(f);
       try {
         const prompt = anthropicReplyPrompt(input);
         const res = await askClaude(CLAUDE_FOR["chat:reply"]!, { maxTokens: 4_000, system: prompt.system, content: prompt.content });
         if (res.stopReason === "refusal") throw new Error("the model declined");
         const text = res.text;
+        // A price turn: the model writes only the conversation; the price statement is the concession policy's own.
+        if (isNegotiationTurn(input)) {
+          const { reply, dropped } = composeNegotiationReply(input, text);
+          steps.push(dropped.length ? { at: iso(), label: "Model sentences about price removed; the price is stated by the seller's rules", state: "blocked", detail: String(dropped.length) } : { at: iso(), label: `Reply drafted by ${res.model}; the price is stated by the seller's rules`, state: "done" });
+          return { reply, steps };
+        }
         // Validate: every dollar figure or large number in the reply must be a known figure.
         const figures = text.match(FIGURES) ?? [];
         const invented = figures.filter((f) => !allowedNumbers.has(f) && !allowedNumbers.has(f.replace(/\.00$/, "")));

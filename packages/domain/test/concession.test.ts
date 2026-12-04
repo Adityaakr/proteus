@@ -9,6 +9,7 @@ import {
   getQuoteCandidates,
   isFishing,
   isPricePush,
+  lapsedOffer,
   leverageOf,
   negotiatePrice,
   negotiationStyle,
@@ -413,5 +414,83 @@ describe("rupees", () => {
     expect(local.total).toBeLessThan(toPaise("81000"));
     expect(local.total).toBeGreaterThan(toPaise("72000"));
     expect(r.move.offer!.status).not.toBe("rejected");
+  });
+});
+
+describe("an agreed price stays quotable for as long as the agent says", () => {
+  const ttl = 86_400_000;
+  // A cost model that stays fresh for the days these tests move forward.
+  const ctx = ctxWith({}, { freshUntil: NOW + 30 * ttl });
+  const base = offerFor(ctx, 100n);
+  const texts = ["We need 100 tees for an offsite.", "Can you do $700?"];
+
+  it("accepts the buyer's return at a lapsed counter's price and makes that price quotable again", () => {
+    const r1 = round(ctx, base, emptyConcession(), texts, { total: usd(700) });
+    expect(r1.move.kind).toBe("countered");
+    const t = total(r1.move);
+    const later = NOW + 2 * ttl;
+    // The counter lapsed: on its own it can no longer be quoted.
+    expect(lapsedOffer(ctx, r1.state, r1.move.offer!, later)).toBe(NOW + ttl);
+    // The buyer comes back and takes exactly that price.
+    const r2 = negotiatePrice({ ctx: { ...ctx, now: later }, base, ask: { total: t }, req: noReq, buyerTexts: [...texts, "OK, we take it at that price."], state: r1.state, now: later });
+    expect(r2.move.kind).toBe("accepted");
+    expect(r2.move.offer!.candidateId).toBe(r1.move.offer!.candidateId);
+    expect(r2.move.expiresAt).toBe(later + ttl);
+    expect(lapsedOffer(ctx, r2.state, r2.move.offer!, later + 1)).toBeUndefined();
+    expect(lapsedOffer(ctx, r2.state, r2.move.offer!, later + ttl + 1)).toBe(later + ttl);
+  });
+
+  it("records the deadline it shows when a final or paused offer is for a new quantity", () => {
+    const c = ctxWith({ negotiation: { maxRounds: 10 } });
+    const b = offerFor(c, 100n);
+    const req = { ...noReq, budget: usd(700) };
+    const t0 = ["We need 100 tees, budget $700."];
+    const r1 = round(c, b, emptyConcession(), t0, { total: usd(600) }, req);
+    const r2 = round(c, b, r1.state, [...t0, "$600."], { total: usd(600) }, req);
+    const r3 = round(c, b, r2.state, [...t0, "$600!"], { total: usd(600) }, req);
+    expect(r3.move.kind).toBe("final");
+    // Fewer tees and nothing new: the agent pauses with a price for the new quantity, and the deadline it shows binds.
+    const r4 = negotiatePrice({ ctx: c, base: b, ask: { total: usd(350), units: 60n }, req, buyerTexts: [...t0, "Then 60 tees for $350."], state: r3.state, now: NOW });
+    expect(r4.move.kind).toBe("paused");
+    expect(r4.move.offer!.units).toBe(60n);
+    const shown = r4.move.expiresAt!;
+    expect(shown).toBe(r3.move.expiresAt);
+    expect(r4.move.offer!.prepaidTotal).toBeLessThan(usd(600));
+    expect(lapsedOffer(c, r4.state, r4.move.offer!, shown)).toBeUndefined();
+    expect(lapsedOffer(c, r4.state, r4.move.offer!, shown + 1)).toBe(shown);
+  });
+
+  it("treats a discounted agent price with no record as lapsed, and never a list price or a negotiation without rounds", () => {
+    const r1 = round(ctx, base, emptyConcession(), texts, { total: usd(700) });
+    const offer = r1.move.offer!;
+    const pruned: ConcessionState = { ...r1.state, offers: [] };
+    expect(lapsedOffer(ctx, pruned, offer, NOW)).toBe(0);
+    expect(lapsedOffer(ctx, pruned, base, NOW)).toBeUndefined();
+    expect(lapsedOffer(ctx, emptyConcession(), offer, NOW)).toBeUndefined();
+  });
+
+  it("never extends a standing offer's deadline by repeating it", () => {
+    const r1 = round(ctx, base, emptyConcession(), texts, { total: usd(700) });
+    const later = NOW + ttl / 2;
+    const r2 = negotiatePrice({ ctx: { ...ctx, now: later }, base, ask: { total: usd(700) }, req: noReq, buyerTexts: [...texts, "$700."], state: r1.state, now: later });
+    expect(r2.move.kind).toBe("held");
+    expect(r2.move.expiresAt).toBe(NOW + ttl);
+  });
+});
+
+describe("reading a price: unit prices and sizes", () => {
+  it("multiplies only a price per unit, never a price per month or year", () => {
+    expect(readPriceAsk("Can you do $500 per month for 100 tees?", 100n, "tee")).toMatchObject({ total: usd(500) });
+    expect(readPriceAsk("how about $900/year", 100n, "tee")).toMatchObject({ total: usd(900) });
+    expect(readPriceAsk("$7.50 per tee?", 100n, "tee")).toMatchObject({ total: usd(750) });
+    expect(readPriceAsk("$7.50/tee?", 100n, "tee")).toMatchObject({ total: usd(750) });
+    expect(readPriceAsk("$7.50 a piece", 100n, "tee")).toMatchObject({ total: usd(750) });
+    expect(readPriceAsk("$7.50 per unit", 100n, "tee")).toMatchObject({ total: usd(750) });
+  });
+
+  it("ignores an amount too large to represent instead of failing", () => {
+    const huge = `can you do $${"9".repeat(400)}?`;
+    expect(() => readPriceAsk(huge, 100n, "tee")).not.toThrow();
+    expect(readPriceAsk(huge, 100n, "tee")).toBeUndefined();
   });
 });
