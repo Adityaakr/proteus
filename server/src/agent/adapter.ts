@@ -437,7 +437,7 @@ export const NO_FLOOR_RULE =
  * refused and the deterministic reply is used: the no-floor rule is enforced in code, not only in the prompt.
  */
 const POSSESSIVE = String.raw`(?:our|my|the seller['’]?s?|their)`;
-const QUANTITY_NOUNS = ["pieces?", "pcs?", "units?", "items?", "per", "each"];
+const QUANTITY_NOUNS = ["pieces?", "pcs?", "units?", "items?"];
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function floorHintRe(unitLabel?: string): RegExp {

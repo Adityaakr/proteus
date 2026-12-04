@@ -218,6 +218,8 @@ describe("the guard on model replies", () => {
       "My bottom is 820 here.",
       "That's the seller’s lowest.",
       "I can’t go any lower than $850.",
+      "My limit is 8.50 each.",
+      "Our minimum is 8.66 per tee.",
     ]) expect(hintsAtFloor(r), r).toBe(true);
   });
   it("lets an ordinary reply through", () => {
@@ -232,6 +234,12 @@ describe("the guard on model replies", () => {
       "Delivery is included at our cost.",
     ]) expect(hintsAtFloor(r), r).toBe(false);
     expect(hintsAtFloor("Our minimum is 10 tees per colour.", "tee")).toBe(false);
+    expect(hintsAtFloor("Our minimum is 8.66 per tee.", "tee")).toBe(true);
+    expect(hintsAtFloor("My limit is 8.50 each.", "tee")).toBe(true);
+    for (const r of ["That's 8.50 each.", "I can do 100 tees at 8.66 per tee.", "$8.50 each for 100 tees, standing until 5 Dec 2026, 12:00 UTC.", "Their minimum is 10 pieces per colour"]) {
+      expect(hintsAtFloor(r), r).toBe(false);
+      expect(hintsAtFloor(r, "tee"), r).toBe(false);
+    }
   });
 });
 
