@@ -128,6 +128,14 @@ describe("the price-free filter", () => {
       expect(stripPriceTalk(x, "tee").text, x).toBe("");
     }
   });
+
+  it("removes figure-free limit idioms, unasked concession promises and non-Latin text", () => {
+    for (const x of ["I can't come down any further.", "That's as far as I can go.", "I can knock a bit more off if you commit.", "We're flexible if you order more.", "हम आठ सौ डॉलर पर कर सकते हैं।", "We could do ८५० for the lot."]) {
+      expect(stripPriceTalk(x, "tee").text, x).toBe("");
+    }
+    expect(stripPriceTalk("Merci, happy to help with your café order.", "tee").text).toBe("Merci, happy to help with your café order.");
+    expect(stripPriceTalk("Happy to help! I can't come down any further.", "tee").text).toBe("Happy to help!");
+  });
 });
 
 describe("a price turn still answers the buyer's other questions", () => {
