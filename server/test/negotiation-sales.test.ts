@@ -205,6 +205,13 @@ describe("the guard on model replies", () => {
       "Our minimum is $800.",
       "That is our lowest price.",
       "We can't go below our costs.",
+      "That's our lowest offer.",
+      "This is our lowest for 100 tees.",
+      "That's my limit for this order.",
+      "Our minimum is 866 USDC.",
+      "That's our lowest deal.",
+      "our lowest quote is $850",
+      "That's our lowest.",
     ]) expect(hintsAtFloor(r), r).toBe(true);
   });
   it("lets an ordinary reply through", () => {
