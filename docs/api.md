@@ -116,12 +116,14 @@ decision into words; the rule-based reply says it verbatim.
 - **How it concedes.** The room is list minus the seller's walk-away (the lowest total every price rule accepts,
   found by search over the engine, never stored or shown). What a buyer can earn depends on their leverage: order
   volume, a stated budget, a firm commitment (order or pay now), a deadline, repeat business and a competing quote.
-  Without a firm commitment a buyer earns at most `uncommittedShareBps` of the room (scaled by leverage); only a
-  committed buyer with strong leverage can reach the walk-away. Each concession gives `stepBps` of what is left, so
+  A buyer who brings no leverage ("no commitment" in this sense) gets no discount. A buyer with leverage but no firm
+  commitment can earn small first steps, capped at `uncommittedShareBps` of the room (scaled by leverage); only a
+  committed buyer with strong leverage approaches the walk-away. Each concession gives `stepBps` of what is left, so
   offers come down in shrinking steps and approach the limit without dropping to it. A step is made only for something
   new from the buyer (a commitment, a deadline, repeat business, a competing quote, more units, or a real move on their
   own price); each counter names what the agent wants in return. Offers are rounded up to clean figures.
-- **When it does not discount.** Orders whose list total is at or below `smallOrderTotal`; a buyer with no leverage;
+- **When it does not discount.** Orders whose list total is at or below `smallOrderTotal`; a buyer who brings no leverage
+  (no volume, budget, commitment, deadline, repeat business or competing quote), which is what "no commitment" means here;
   an offer that already fits the buyer's stated budget; and a price within `acceptWithinBps` of list, which is simply
   accepted.
 - **When it accepts.** The buyer's price is at or above the agent's next offer, or within `closeWithinBps` of the

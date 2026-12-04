@@ -118,6 +118,11 @@ describe("buyer signals", () => {
     for (const t of ["Can you do better?", "That's too expensive", "any discount for 100?", "How about $700?", "10% off?"]) expect(isPricePush(t), t).toBe(true);
     expect(isPricePush("We need 100 tees in navy")).toBe(false);
   });
+
+  it("reads a generic ask as a price push only when it is about price", () => {
+    for (const t of ["Could you do $8 each?", "Would you take 800 USD?", "How about 10% off?", "Can you do a better total?", "Would you consider a discount for 200?", "That's too much for our budget", "Can you match their quote?", "Will you accept ₹70,000?"]) expect(isPricePush(t), t).toBe(true);
+    for (const t of ["Could you do delivery by Friday?", "Can you do navy?", "How about printing on the back too?", "Would you consider a different fabric?", "Can you match that colour?", "That's too much ink on the sleeve"]) expect(isPricePush(t), t).toBe(false);
+  });
 });
 
 describe("a price named in chat", () => {

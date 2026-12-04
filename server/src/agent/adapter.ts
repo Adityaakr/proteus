@@ -413,7 +413,7 @@ export function negotiationLines(m: PublicMove, unitLabel: string, view?: PriceV
           lines.push(`I've already moved to ${deal(o)}${until}. To move again I would need something new from your side: ${giveOr || "a firm order"}.`);
           break;
         case "no_room":
-          lines.push(`${sentence(deal(o))} is as sharp as I can make this order${until}.${volume ? ` A larger order of ${volume.units.toLocaleString()} ${pluralUnit(unitLabel)} is the way to a better unit price.` : ""}`);
+          lines.push(`I'm holding at ${deal(o)}${until || " for now"}.${volume ? ` A larger order of ${volume.units.toLocaleString()} ${pluralUnit(unitLabel)} is the way to a better unit price.` : ""}`);
           break;
         default:
           lines.push(`I'm holding at ${deal(o)} for now.${gives.length ? ` If you can offer ${giveOr}, I can sharpen it.` : ""}`);
@@ -436,7 +436,7 @@ export const NO_FLOOR_RULE =
  * A model reply that talks about a seller limit ("our floor", "the lowest we can go", "can't go any lower than") is
  * refused and the deterministic reply is used: the no-floor rule is enforced in code, not only in the prompt.
  */
-export const FLOOR_HINT_RE = /\b(?:floor price|floor(?: is| of| at| for)? ?[$₹\d]|(?:our|my|the seller'?s?|their|price|pricing) floor|walk[- ]?away|reserve price|bottom line|rock[- ]bottom|(?:our|my|the seller'?s?|their) (?:lowest|minimum|limit|cost|costs|margin|margins)|lowest (?:we|i|the seller) (?:can|could|will) (?:go|do|accept|offer)|can(?:'t|not| not) go (?:any )?lower|as low as (?:we|i) can go|cost price|below cost|minimum price)\b/i;
+export const FLOOR_HINT_RE = /\b(?:floor price|floor(?: is| of| at| for)? ?[$₹\d]|(?:our|my|the seller'?s?|their|price|pricing) floor|walk[- ]?away|reserve price|bottom line|rock[- ]bottom|(?:our|my|the seller'?s?|their) (?:lowest|minimum|limit)(?= (?:price|rate|total|figure|number)\b|\s*(?:is|of|at|:)?\s*[$₹]|\s*[.!?,;)]|\s*$)|(?:our|my|the seller'?s?|their) margins?|below (?:our |my |the seller'?s? |their )?costs?|lowest (?:we|i|the seller) (?:can|could|will) (?:go|do|accept|offer)|can(?:'t|not| not) go (?:any )?lower|as low as (?:we|i) can go|cost price|minimum price)\b/i;
 
 export function hintsAtFloor(reply: string): boolean {
   return FLOOR_HINT_RE.test(reply);

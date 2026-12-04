@@ -202,6 +202,9 @@ describe("the guard on model replies", () => {
       "That's rock-bottom pricing.",
       "We would be selling below cost.",
       "That's the seller's lowest.",
+      "Our minimum is $800.",
+      "That is our lowest price.",
+      "We can't go below our costs.",
     ]) expect(hintsAtFloor(r), r).toBe(true);
   });
   it("lets an ordinary reply through", () => {
@@ -210,6 +213,10 @@ describe("the guard on model replies", () => {
       "We print on the ground floor of our studio.",
       "My best and final for 100 tees is $866.00.",
       "A larger order gets a better unit price.",
+      "Our minimum order is 10 tees.",
+      "The seller's minimum order quantity is 50.",
+      "Their minimum is 10 pieces per colour.",
+      "Delivery is included at our cost.",
     ]) expect(hintsAtFloor(r), r).toBe(false);
   });
 });
@@ -238,6 +245,58 @@ describe("what the agent says", () => {
     const totals = s.moves.map((m) => m.offer!.prepaidTotal);
     expect(totals.every((t) => t >= FLOOR)).toBe(true);
     expect(hintsAtFloor(last!.reply)).toBe(false);
+  });
+});
+
+describe("holding with no room left", () => {
+  const LIMIT_WORDING = /as sharp as|as low as|best I can do|my limit|our limit|\blowest\b|\bfloor\b|\bminimum\b/i;
+
+  it("holds at list without calling it a limit when list is the floor", () => {
+    const atFloor: EvaluationContext = { ...ctx, cost: { ...cost, floorUnitPrice: 10_000_000n }, product: { ...tees, tiers: [tees.tiers[0]!] } };
+    let state = emptyConcession();
+    let prior: Candidate[] = [];
+    const req: Requirements = { integrations: [], notes: [], openQuestions: [], desiredUnits: 100n };
+    const texts: string[] = [];
+    for (const text of ["We need 100 tees.", "Any discount?"]) {
+      texts.push(text);
+      const r = chatPricing({ ctx: atFloor, requirements: req, state, priced: prior.some((c) => c.status !== "rejected"), latest: text, buyerTexts: texts, prior, now: NOW });
+      state = r.state;
+      prior = r.candidates;
+      if (text === "Any discount?") {
+        expect(r.move!.kind).toBe("held");
+        expect(r.move!.reason).toBe("no_room");
+        expect(r.move!.offer!.prepaidTotal).toBe(toMicro("1000"));
+        const said = moveReply(r.move!, "tee");
+        expect(said).toContain("I'm holding at 100 tees for $1,000.00 for now.");
+        expect(said).not.toMatch(LIMIT_WORDING);
+        expect(hintsAtFloor(said)).toBe(false);
+      }
+    }
+  });
+
+  it("holds without calling it a limit once a committed, strong buyer has used up the curve", () => {
+    const quick: EvaluationContext = { ...ctx, policy: { ...policy, negotiation: { stepBps: 9000, stallRounds: 10, maxRounds: 30 } } };
+    let state = emptyConcession();
+    let prior: Candidate[] = [];
+    const req: Requirements = { integrations: [], notes: [], openQuestions: [], desiredUnits: 100n };
+    const texts: string[] = [];
+    const script = ["We need 100 tees.", "We will place the order today and pay upfront. Any discount?", "We order every quarter too. Any better?", "Another vendor quoted $700. Any better?", "We need them by Friday. Any better?"];
+    const held: NegotiationMove[] = [];
+    for (const text of script) {
+      texts.push(text);
+      const r = chatPricing({ ctx: quick, requirements: req, state, priced: prior.some((c) => c.status !== "rejected"), latest: text, buyerTexts: texts, prior, now: NOW });
+      state = r.state;
+      prior = r.candidates;
+      if (r.move?.kind === "held" && r.move.reason === "no_room") held.push(r.move);
+    }
+    expect(held.length).toBeGreaterThan(0);
+    for (const m of held) {
+      const said = moveReply(m, "tee");
+      expect(said).toMatch(/^I'm holding at 100 tees for \$\d{3}\.00/);
+      expect(said).not.toMatch(LIMIT_WORDING);
+      expect(hintsAtFloor(said)).toBe(false);
+      expect(m.offer!.prepaidTotal).toBeGreaterThanOrEqual(FLOOR);
+    }
   });
 });
 

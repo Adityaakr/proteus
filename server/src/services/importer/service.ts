@@ -9,7 +9,7 @@
  */
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { emptyConcession, formatUsd, pluralUnit, toPublicCandidate, toPublicMove, type Candidate, type ConcessionState, type NegotiationMove, type Requirements } from "@proteus/domain";
+import { emptyConcession, formatUsd, listTotalFor, pluralUnit, toPublicCandidate, toPublicMove, type Candidate, type ConcessionState, type EvaluationContext, type NegotiationMove, type Requirements } from "@proteus/domain";
 import { detectInjection, getAgentAdapter, redactPersonalData, type ConversationTurn } from "../../agent";
 import { db, schema } from "../../db";
 import { env, features } from "../../env";
@@ -474,7 +474,7 @@ export async function testNegotiation(userId: string, importId: string, body: { 
   const p = result.products.find((x) => x.key === item.key)!;
   const input = toCreateInput(item, p, { businessName: answers.businessName ?? result.brand.name ?? "the seller", answers, result });
   const { product, cost, policy } = engineFor(input, `test_${item.key}`);
-  const ctx = { product, cost, policy, now: Date.now() };
+  const ctx: EvaluationContext = { product, cost, policy, now: Date.now() };
   const unit = product.unitLabel;
   const n = item.bulk ? item.bulk.minUnits : item.moq > 25n ? item.moq : 25n;
   const budget = ((n * item.listUsd! * 85n) / 100n / 1_000_000n) * 1_000_000n;
@@ -544,7 +544,7 @@ export async function testNegotiation(userId: string, importId: string, body: { 
       rounds: moves.map((m) => decisionOf(m)),
       // Seller-only checks: these name the seller's own floor and never reach a buyer.
       neverBelowFloor: offered.every((t) => t >= floorTotal),
-      openedAtList: base.origin !== "seller_counter" && (moves[0]?.offer?.prepaidTotal ?? base.prepaidTotal) > floorTotal,
+      openedAtList: base.prepaidTotal === listTotalFor(ctx, product.tiers.find((t) => t.id === base.tierId)!, base.units),
       lowballRefused: body.counterUsd ? undefined : moves[0] !== undefined && moves[0].kind !== "accepted",
       heldWhenStalling: body.counterUsd ? undefined : moves.slice(2).some((m) => m.kind === "held" || m.kind === "final" || m.kind === "paused"),
     },

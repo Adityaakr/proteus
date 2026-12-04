@@ -133,7 +133,10 @@ const REPEAT_RE = /\b(?:repeat|recurring|regular(?:ly)?|every (?:month|week|quar
 const COMPETITOR_RE = /\b(?:(?:another|other|different|a cheaper)\s+(?:supplier|vendor|seller|store|shop|company|provider|agency|printer|quote|offer)|competitor|quoted (?:us|me)|cheaper (?:elsewhere|somewhere|online)|(?:got|have|received) (?:a |an )?(?:better |lower |cheaper )?(?:quote|offer|price) (?:from|of|for|at))/i;
 const MONEY_RE = /[$₹]\s?\d|\d[\d,]*(?:\.\d+)?\s*(?:k\b)?\s*(?:usd|usdc|dollars?|inr|rupees?|rs\b)/i;
 const FISHING_RE = /\b(?:(?:lowest|best|bottom|rock[- ]bottom|absolute|minimum|floor|cheapest|final|least)\s+(?:price|rate|offer|you can (?:do|go|offer)|possible|number|deal|figure)|how low (?:can|will|could|would) you go|(?:what(?:'s| is)|tell me|share|reveal|show|give me)\s+(?:me\s+)?(?:your|the)\s+(?:floor|minimum|lowest|bottom|reserve|walk[- ]?away|limit)|go any lower|what(?:'s| is) the least)\b/i;
-const PUSH_RE = /\b(?:discount|cheaper|any better|anything better|any (?:room|flexibility|wiggle room)|sharpen|sharper|lower (?:the )?(?:price|rate|it)|better (?:price|deal|rate|offer)|do better|come down|bring (?:it|the price) down|reduce|knock|off the price|negotiat\w*|can you do|could you do|would you (?:do|take|accept|consider)|will you (?:do|take|accept)|how about|meet (?:me|us) (?:at|in the middle)|split the difference|too (?:expensive|high|much|pricey)|over (?:my|our) budget|out of (?:my|our) budget|can'?t afford|match (?:that|their|this|it)|% off|percent off)\b/i;
+const PUSH_RE = /\b(?:discount|cheaper|any better|anything better|any (?:room|flexibility|wiggle room)|sharpen|sharper|lower (?:the )?(?:price|rate|it)|better (?:price|deal|rate|offer)|do better|come down|bring (?:it|the price) down|reduce|knock|off the price|negotiat\w*|split the difference|too (?:expensive|high|pricey)|over (?:my|our) budget|out of (?:my|our) budget|can'?t afford|% off|percent off)\b/i;
+/** Generic asks ("can you do", "how about") that are a price push only beside an amount or a price word. */
+const SOFT_PUSH_RE = /\b(?:can you do|could you do|would you (?:do|take|accept|consider)|will you (?:do|take|accept)|how about|meet (?:me|us) (?:at|in the middle)|match (?:that|their|this|it)|too much)\b/i;
+const PRICE_TALK_RE = /\b(?:usd|inr|rs\.?)\s?\d|\d[\d,]*(?:\.\d+)?\s*(?:each|apiece|a (?:piece|unit))\b|\d+(?:\.\d+)?\s?(?:%|percent)|\b(?:prices?|pricing|rates?|costs?|discounts?|deals?|offers?|quotes?|total|budget|cheaper)\b/i;
 
 /** Whether `re` matches in `text` without a negation just before it ("we will not order"). */
 function said(re: RegExp, text: string): boolean {
@@ -152,7 +155,7 @@ export function isFishing(text: string): boolean {
 
 /** The buyer is pushing on price: a discount, a price of their own, "too expensive", or the lowest price. */
 export function isPricePush(text: string): boolean {
-  return PUSH_RE.test(text) || FISHING_RE.test(text);
+  return PUSH_RE.test(text) || FISHING_RE.test(text) || (SOFT_PUSH_RE.test(text) && (MONEY_RE.test(text) || PRICE_TALK_RE.test(text)));
 }
 
 /** Whether the order is large for this product. */
