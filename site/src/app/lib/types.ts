@@ -166,7 +166,7 @@ export interface UnitPriceWire {
 }
 
 export type CandidateStatus = "eligible" | "approval_required" | "rejected";
-export type CandidateOrigin = "tier" | "budget_fit" | "requested_units" | "counter";
+export type CandidateOrigin = "tier" | "budget_fit" | "requested_units" | "counter" | "seller_counter";
 
 /** PublicCandidate from @proteus/domain over the wire (bigints as strings) plus display fields. */
 export interface Offer {
@@ -211,7 +211,12 @@ export interface ConsultPayload {
   questions: string[];
   needs: { occasion?: string; audience?: string; quantity?: number; budgetTotal?: number; budgetUnit?: number; deadline?: string; branding?: boolean };
 }
-export type CounterDecisionKind = "approved" | "approval_required" | "rejected";
+/**
+ * The agent's answer to a counteroffer. approved: your price is accepted. countered: the agent came down to a new
+ * offer. held: the price stays where it was for now. final: best and final, until expiresAt. paused: the agent has
+ * stopped negotiating price until you bring something new. rejected: outside a limit other than price.
+ */
+export type CounterDecisionKind = "approved" | "approval_required" | "rejected" | "countered" | "held" | "final" | "paused";
 
 export interface Turn {
   id: string;
@@ -220,7 +225,7 @@ export interface Turn {
   createdAt: IsoTime;
   kind?: TurnKind;
   offers?: Offer[];
-  decision?: { decision: CounterDecisionKind; reasons: string[]; alternative?: Offer };
+  decision?: { decision: CounterDecisionKind; reasons: string[]; offer?: Offer; alternative?: Offer; expiresAt?: IsoTime; final?: boolean };
   consult?: ConsultPayload;
 }
 
@@ -491,7 +496,7 @@ export interface NegotiationSummary {
 export interface DecisionLog {
   id: string;
   at: IsoTime;
-  kind: "candidates" | "counter" | "quote" | "approval" | "injection_blocked";
+  kind: "candidates" | "counter" | "concession" | "quote" | "approval" | "injection_blocked";
   ruleIds: string[];
   candidateId?: string;
   summary: string;

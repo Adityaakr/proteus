@@ -9,7 +9,7 @@ import { SAMPLE_ASK, sampleRequirements, toEngine, type Errors, type FormState }
 import s from "../sell.module.css";
 
 const STATUS = { eligible: { tone: "success", label: "Eligible" }, approval_required: { tone: "warn", label: "Needs your approval" }, rejected: { tone: "danger", label: "Refused" } } as const;
-const ORIGIN: Record<Candidate["origin"], string> = { tier: "List tier", budget_fit: "Budget fit", requested_units: "Requested units", counter: "Buyer counter" };
+const ORIGIN: Record<Candidate["origin"], string> = { tier: "List tier", budget_fit: "Budget fit", requested_units: "Requested units", counter: "Buyer counter", seller_counter: "Agent counteroffer" };
 
 /** Runs the real pricing engine in the browser against the form, for a fixed sample ask. */
 export function Preview({ form, errors }: { form: FormState; errors: Errors }) {

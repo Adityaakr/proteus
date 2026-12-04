@@ -3,7 +3,7 @@
  * Accepted deals keep the version they were signed under (their terms are frozen and hashed), and a new policy version
  * is committed to ProteusPolicyRegistry at its first quote. Used by the dashboard edits and by catalog sync.
  */
-import { toMicro, type CostUpdateBody, type PolicyUpdateBody } from "@proteus/domain";
+import { negotiationStyleJson, toMicro, type CostUpdateBody, type NegotiationStyle, type PolicyUpdateBody } from "@proteus/domain";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../db";
 import { HttpError, toBig } from "../lib/http";
@@ -26,7 +26,17 @@ export async function updatePolicy(lp: LoadedProduct, body: PolicyUpdateBody) {
     availableCapacityUnits: body.availableCapacityUnits ? toBig(body.availableCapacityUnits) : prev.availableCapacityUnits,
     quoteTtlSeconds: body.quoteTtlSeconds ?? prev.quoteTtlSeconds,
     allowNonPositiveContribution: prev.allowNonPositiveContribution,
+    negotiation: nextNegotiation(prev.negotiation, body.negotiation),
   });
+}
+
+/** Negotiation settings after an update: they carry forward, sent fields replace stored ones, null resets to defaults. */
+function nextNegotiation(stored: unknown, sent: PolicyUpdateBody["negotiation"]): unknown {
+  if (sent === null) return null;
+  if (!sent) return stored;
+  const { smallOrderTotal, ...rest } = sent;
+  const style: Partial<NegotiationStyle> = { ...rest, ...(smallOrderTotal !== undefined ? { smallOrderTotal: toBig(smallOrderTotal) } : {}) };
+  return { ...(stored as Record<string, unknown> | null), ...negotiationStyleJson(style) };
 }
 
 export async function updateCost(lp: LoadedProduct, body: CostUpdateBody) {

@@ -668,6 +668,21 @@ function Review({ view, setView }: { view: BuilderImport; setView: (v: BuilderIm
   );
 }
 
+/** How each answer in the test run is tagged (the buyer sees the same answers in a live chat). */
+const TEST_TAG: Record<string, { label: string; tone: "success" | "warn" | "danger" | "info" | "neutral" }> = {
+  approved: { label: "Accepted", tone: "success" },
+  approval_required: { label: "Sent to you for approval", tone: "warn" },
+  rejected: { label: "Refused", tone: "danger" },
+  countered: { label: "Countered", tone: "info" },
+  held: { label: "Held the price", tone: "neutral" },
+  final: { label: "Final offer", tone: "warn" },
+  paused: { label: "Paused", tone: "neutral" },
+};
+
+function TestCheck({ ok, children }: { ok: boolean; children: React.ReactNode }) {
+  return <li>{ok ? <CheckCircle2 size={14} className={b.ok} aria-hidden /> : <XCircle size={14} className={b.bad} aria-hidden />} {children}</li>;
+}
+
 function TestCard({ view, result, onResult }: { view: BuilderImport; result: TestNegotiation | null; onResult: (r: TestNegotiation) => void }) {
   const ready = view.draft!.items.filter((i) => i.included && !i.issues.length);
   const [key, setKey] = useState<string>(ready.find((i) => i.bulk)?.key ?? ready[0]?.key ?? "");
@@ -675,7 +690,7 @@ function TestCard({ view, result, onResult }: { view: BuilderImport; result: Tes
   const run = useMutation({ mutationFn: () => v1.builder.test(view.id, { productKey: key || undefined, message: msg.trim() || undefined }), onSuccess: onResult });
   return (
     <div className={b.q}>
-      <p>Before you go live, watch your agent negotiate one product with a test buyer. I also try a counteroffer below your floor and one at it.</p>
+      <p>Before you go live, watch your agent negotiate one product with a test buyer who pushes hard: a lowball under your floor, a firm order for a better price, a request for your lowest price, then stalling.</p>
       <div className={b.inline}>
         <label className="body3" htmlFor="test-product">Product</label>
         <select id="test-product" className={b.select} value={key} onChange={(e) => setKey(e.target.value)}>
@@ -693,12 +708,14 @@ function TestCard({ view, result, onResult }: { view: BuilderImport; result: Tes
               <span className={b.tWho}>{l.role === "buyer" ? "Test buyer" : "Your agent"}</span>
               <p>{l.text}</p>
               {l.offers?.length ? <ul className={b.offers}>{l.offers.map((o, j) => <li key={j}><strong>{o.tier}</strong> {o.units} for {o.totalUsd}{o.status === "approval_required" ? " (needs your approval)" : ""}</li>)}</ul> : null}
-              {l.decision && <StatusTag tone={l.decision === "rejected" ? "danger" : l.decision === "approved" ? "success" : "warn"} label={l.decision === "rejected" ? "Refused" : l.decision === "approved" ? "Accepted" : "Sent to you for approval"} />}
+              {l.decision && <StatusTag tone={TEST_TAG[l.decision]?.tone ?? "neutral"} label={TEST_TAG[l.decision]?.label ?? l.decision} />}
             </div>
           ))}
           <ul className={b.checksResult}>
-            {result.check.belowFloorRefused !== undefined && <li>{result.check.belowFloorRefused ? <CheckCircle2 size={14} className={b.ok} aria-hidden /> : <XCircle size={14} className={b.bad} aria-hidden />} Below your floor ({usd(result.check.floorUsd)} × {result.check.units}): {result.check.belowFloorRefused ? "refused" : "not refused"}</li>}
-            {result.check.atFloorAccepted !== undefined && <li>{result.check.atFloorAccepted ? <CheckCircle2 size={14} className={b.ok} aria-hidden /> : <XCircle size={14} className={b.bad} aria-hidden />} At your floor ({result.check.lowestTotalUsd}): {result.check.atFloorAccepted ? "accepted" : "refused"}</li>}
+            {result.check.openedAtList !== undefined && <TestCheck ok={result.check.openedAtList}>Opened at your list price ({result.check.listTotalUsd}), not your floor</TestCheck>}
+            {result.check.lowballRefused !== undefined && <TestCheck ok={result.check.lowballRefused}>Lowball under your floor: {result.check.lowballRefused ? "not accepted" : "accepted"}</TestCheck>}
+            {result.check.neverBelowFloor !== undefined && <TestCheck ok={result.check.neverBelowFloor}>Lowest offer made: {result.check.lowestOfferUsd}, never under your floor ({usd(result.check.floorUsd)} × {result.check.units})</TestCheck>}
+            {result.check.heldWhenStalling !== undefined && <TestCheck ok={result.check.heldWhenStalling}>Held the price when the buyer stalled</TestCheck>}
           </ul>
           <p className={b.fine}>{result.note}</p>
         </div>

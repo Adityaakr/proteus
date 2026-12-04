@@ -85,7 +85,7 @@ tool(
   "proteus_negotiate",
   {
     description:
-      "Talk to the seller's deal agent. State volume and budget plainly. Returns the agent's reply and the current offers (each with candidateId, units, prepaidTotal, status). Offers come from the seller's rules in code; the agent cannot quote below the seller's floor. Omit negotiationId to start a new negotiation.",
+      "Talk to the seller's deal agent. State volume and budget plainly. Returns the agent's reply and the current offers (each with candidateId, units, prepaidTotal, status). Offers come from the seller's rules in code. To negotiate price, say what you can offer in return (a firm order date, a larger quantity, repeat orders) along with your price: the agent concedes for those, not for repeated asks, and may hold, make a best and final offer with an expiry, or pause. It never states the seller's lowest price. Omit negotiationId to start a new negotiation.",
     inputSchema: z.object({ seller: z.string(), product: z.string(), message: z.string().min(1).max(4000), negotiationId: z.string().optional(), negotiationKey: z.string().optional().describe("the negotiationKey returned when this negotiation started; needed to continue it after the MCP server restarts") }),
   },
   async ({ seller, product, message, negotiationId, negotiationKey }) => {

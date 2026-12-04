@@ -124,7 +124,8 @@ export interface TestNegotiation {
   product: { key: string; name: string; unitLabel: string };
   adapter: string;
   lines: { role: "buyer" | "agent"; text: string; offers?: { tier: string; units: string; totalUsd: string; status: string }[]; decision?: string }[];
-  check: { units: string; floorUsd: string; lowestTotalUsd: string; belowFloorRefused?: boolean; atFloorAccepted?: boolean };
+  /** Seller-only checks on the scripted run (they name the seller's own floor). */
+  check: { units: string; floorUsd: string; listTotalUsd: string; lowestOfferUsd: string; rounds: string[]; neverBelowFloor?: boolean; openedAtList?: boolean; lowballRefused?: boolean; heldWhenStalling?: boolean };
   note: string;
 }
 

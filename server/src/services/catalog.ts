@@ -1,6 +1,6 @@
 import { howItWorksToday, isScheduling } from "./calendar";
 import { and, desc, eq } from "drizzle-orm";
-import { applyFx, formatUnitPrice, formatUsd, fromPaise, isInrAmount, mulDivFloor, toPaise, unitPriceToInr, usdcToInr, type CostModel, type EvaluationContext, type FxRate, type Policy, type Product, type Tier } from "@proteus/domain";
+import { applyFx, formatUnitPrice, formatUsd, fromPaise, isInrAmount, mulDivFloor, reviveNegotiationStyle, toPaise, unitPriceToInr, usdcToInr, type CostModel, type EvaluationContext, type FxRate, type Policy, type Product, type Tier } from "@proteus/domain";
 import { displayOf, orgFx } from "./currency";
 import { db, schema } from "../db";
 import { nameColours } from "../lib/colours";
@@ -53,6 +53,7 @@ export function costFromRow(r: typeof schema.costModels.$inferSelect): CostModel
 }
 
 export function policyFromRow(r: typeof schema.policies.$inferSelect): Policy {
+  const negotiation = reviveNegotiationStyle(r.negotiation);
   return {
     version: r.version,
     minMarginBps: BigInt(r.minMarginBps),
@@ -62,6 +63,7 @@ export function policyFromRow(r: typeof schema.policies.$inferSelect): Policy {
     availableCapacityUnits: r.availableCapacityUnits,
     quoteTtlSeconds: r.quoteTtlSeconds,
     allowNonPositiveContribution: r.allowNonPositiveContribution,
+    ...(negotiation ? { negotiation } : {}),
   };
 }
 

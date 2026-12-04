@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { verifyTypedData, type Address, type Hex } from "viem";
-import { ARC_NETWORK_NAMES, TERMS_TYPES, agentRegistryId, applyFx, candidateIdFor, checkoutLine, domain, hashTerms, localPriceJson, policyRegistryFor, productIdHash, publicTermsHash, reviveLocalPrice, toPublicCandidate, type Terms } from "@proteus/domain";
+import { ARC_NETWORK_NAMES, TERMS_TYPES, agentRegistryId, applyFx, candidateIdFor, checkoutLine, domain, expiredOffer, expiryText, hashTerms, localPriceJson, policyRegistryFor, productIdHash, publicTermsHash, reviveConcession, reviveLocalPrice, toPublicCandidate, type Terms } from "@proteus/domain";
 import { escrowAddress, usdcAddress } from "../chain/client";
 import { orgSignerAccount } from "../chain/signer";
 import { db, schema } from "../db";
@@ -83,6 +83,9 @@ export async function createQuote(negId: string, candidateId: string) {
   // Reuse an open quote for the same candidate if present.
   const [existing] = await db.select().from(schema.quotes).where(and(eq(schema.quotes.negotiationId, negId), eq(schema.quotes.candidateId, candidateId)));
   if (existing && ["draft", "approval_required", "approved"].includes(existing.status) && existing.expiresAt.getTime() > Date.now()) return quoteView(existing.id);
+  // An agent counteroffer stands only until its expiry (concession.ts); after that the buyer asks for a fresh one.
+  const lapsed = expiredOffer(reviveConcession(neg.concession), candidateId, Date.now());
+  if (lapsed !== undefined) throw new HttpError(409, `That offer stood until ${expiryText(lapsed)} and has expired. Ask the agent for a fresh offer.`);
 
   // The candidate id hashes the policy and cost versions it was priced under (pricing.ts stableId); if the seller edited
   // either since, the offer no longer reflects the current rules, so the buyer must ask for a fresh one.

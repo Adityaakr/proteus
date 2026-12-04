@@ -127,7 +127,7 @@ export interface WireCandidate {
   unsupportedIntegrations: string[];
   status: CandidateStatus;
   rules: RuleId[];
-  origin: "tier" | "budget_fit" | "requested_units" | "counter";
+  origin: "tier" | "budget_fit" | "requested_units" | "counter" | "seller_counter";
   origins: WireCandidate["origin"][];
   economics: WireEconomics;
 }
@@ -162,7 +162,7 @@ export interface Turn {
 export interface DecisionLog {
   id: string;
   at: string;
-  kind: "candidates" | "counter" | "quote" | "approval" | "injection_blocked";
+  kind: "candidates" | "counter" | "concession" | "quote" | "approval" | "injection_blocked";
   ruleIds: RuleId[];
   candidateId?: string;
   summary: string;

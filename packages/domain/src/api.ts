@@ -82,6 +82,25 @@ export const PolicyUpdateBody = z.object({
   prepaidMinimum: MicroString.optional(),
   availableCapacityUnits: z.string().regex(/^\d+$/).optional(),
   quoteTtlSeconds: z.number().int().min(60).max(7 * 86400).optional(),
+  /**
+   * How the agent negotiates inside these limits (see NegotiationStyle in concession.ts). Each field is optional and
+   * keeps its current value when omitted; null resets the whole object to the defaults.
+   */
+  negotiation: z
+    .object({
+      acceptWithinBps: z.number().int().min(0).max(2000).optional(),
+      smallOrderTotal: MicroString.optional(),
+      uncommittedShareBps: z.number().int().min(0).max(10000).optional(),
+      stepBps: z.number().int().min(1000).max(9000).optional(),
+      minMoveBps: z.number().int().min(0).max(2000).optional(),
+      closeWithinBps: z.number().int().min(0).max(1000).optional(),
+      stallRounds: z.number().int().min(1).max(10).optional(),
+      maxRounds: z.number().int().min(2).max(30).optional(),
+      offerTtlSeconds: z.number().int().min(300).max(30 * 86400).optional(),
+    })
+    .strict()
+    .nullable()
+    .optional(),
 });
 
 export const CostUpdateBody = z.object({

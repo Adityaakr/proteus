@@ -11,3 +11,4 @@ export * from "./arc";
 export * from "./abi/escrow";
 export * from "./abi/erc8004";
 export * from "./abi/policyRegistry";
+export * from "./concession";

@@ -9,6 +9,7 @@ const ORIGIN: Record<WireCandidate["origin"], string> = {
   budget_fit: "Budget fit",
   requested_units: "Requested units",
   counter: "Buyer counter",
+  seller_counter: "Agent counteroffer",
 };
 
 /** Candidates with private economics. Render inside a <SellerOnly> panel. */

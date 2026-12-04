@@ -9,7 +9,7 @@
  */
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { evaluateCounteroffer, formatUsd, getQuoteCandidates, pluralUnit, toMicro, toPublicCandidate, type Candidate, type Requirements } from "@proteus/domain";
+import { emptyConcession, formatUsd, pluralUnit, toPublicCandidate, toPublicMove, type Candidate, type ConcessionState, type NegotiationMove, type Requirements } from "@proteus/domain";
 import { detectInjection, getAgentAdapter, redactPersonalData, type ConversationTurn } from "../../agent";
 import { db, schema } from "../../db";
 import { env, features } from "../../env";
@@ -20,7 +20,7 @@ import { id } from "../../lib/ids";
 import { BlockedUrlError, safeFetch } from "../../lib/net-guard";
 import { limit } from "../../lib/ratelimit";
 import { createOrg, createProduct, userOrg } from "../accounts";
-import { counterAskText, counterReply, productFacts } from "../negotiation";
+import { chatPricing, decisionOf, moveReply, productFacts } from "../negotiation";
 import { applyStated, buildDraft, emptyAnswers, engineFor, MAX_PUBLISH, parseFloorsCsv, parseStated, STORE_CATEGORY, toCreateInput, usdString, type BuilderAnswers, type Draft, type DraftItem, type StatedAnswers, type StatedRule } from "./draft";
 import { pageRenderer } from "./browser";
 import { pageExtractor, renderedPages, suggestUsdRate } from "./providers";
@@ -454,10 +454,15 @@ function pickTestItem(draft: Draft, key?: string): DraftItem {
   return item;
 }
 
+/** "$850", "$8.50": a round figure under `total`, for the scripted buyer. */
+const roundDown = (total: bigint) => (total >= 100_000_000n ? (total / 10_000_000n) * 10_000_000n : total >= 1_000_000n ? (total / 100_000n) * 100_000n : total);
+
 /**
- * A dry run of the real negotiation on one imported product, before anything is published: the same adapter, the
- * same engine and the same counter replies. Nothing is stored. Shows the seller that a counter below the floor is
- * refused and one at the floor is accepted.
+ * A dry run of the real negotiation on one imported product, before anything is published: the same adapter, the same
+ * chat pricing and the same concession policy as a live chat. Nothing is stored. A scripted buyer pushes on price: a
+ * lowball below the floor, a firm order for a better price, a request for the lowest price, then stalling. The checks
+ * show the seller that the agent opened at list, conceded only for something in return, never went below the floor
+ * and held the price when the buyer stalled. With counterUsd, the buyer makes that one price offer instead.
  */
 export async function testNegotiation(userId: string, importId: string, body: { productKey?: string; message?: string; counterUsd?: string }) {
   const row = await load(userId, importId);
@@ -479,28 +484,54 @@ export async function testNegotiation(userId: string, importId: string, body: { 
   const turns: ConversationTurn[] = [{ role: "agent", content: greeting }, { role: "buyer", content: redactPersonalData(message) }];
   const prior: Requirements = { integrations: [], notes: [], openQuestions: [] };
   const ext = await adapter.extractRequirements({ productName: product.name, unitLabel: unit, capabilities: product.capabilities, supportedIntegrations: [], starters: input.starters ?? [], prior, turns });
-  const candidates = getQuoteCandidates(ctx, ext.requirements);
-  const offers = candidates.filter((c) => c.status !== "rejected");
-  const rejected = candidates.filter((c) => c.status === "rejected");
-  const composed = await adapter.composeReply({ productName: product.name, unitLabel: unit, requirements: ext.requirements, offers: offers.map(toPublicCandidate), rejected: rejected.map(toPublicCandidate), injectionDetected: detectInjection(message), turns, facts: productFacts({ product }) });
+  const buyerTexts = [message];
+  let state: ConcessionState = emptyConcession();
+  // The opening turn: list prices (a price push here is answered at list, like a live chat's first turn).
+  const first = chatPricing({ ctx, requirements: ext.requirements, state, priced: false, latest: message, buyerTexts, prior: [], now: ctx.now });
+  state = first.state;
+  let standing = first.candidates;
+  const offers = first.candidates.filter((c) => c.status !== "rejected");
+  const rejected = first.candidates.filter((c) => c.status === "rejected");
+  const composed = await adapter.composeReply({ productName: product.name, unitLabel: unit, requirements: ext.requirements, offers: offers.map(toPublicCandidate), rejected: rejected.map(toPublicCandidate), injectionDetected: detectInjection(message), turns, facts: productFacts({ product }), ...(first.move ? { negotiation: toPublicMove(first.move) } : {}) });
   const offerLine = (c: Candidate) => ({ tier: c.tierName, units: c.units.toString(), totalUsd: formatUsd(c.prepaidTotal), status: c.status });
   const lines: { role: "buyer" | "agent"; text: string; offers?: ReturnType<typeof offerLine>[]; decision?: string }[] = [
     { role: "agent", text: greeting },
     { role: "buyer", text: message },
     { role: "agent", text: composed.reply, offers: offers.slice(0, 3).map(offerLine) },
   ];
-  // Counter on the offer sized to the request (or the first tier when nothing fits).
-  const base = offers.find((c) => c.units === n) ?? offers[0] ?? getQuoteCandidates(ctx, { ...prior, desiredUnits: n })[0]!;
+
+  // The order the buyer negotiates on: the offer sized to the request, else the first offer.
+  const base = offers.find((c) => c.units === n) ?? offers.find((c) => c.origins.includes("requested_units")) ?? offers[0];
+  if (!base) return { product: { key: item.key, name: item.name, unitLabel: unit }, adapter: adapter.name, lines, check: { units: n.toString(), floorUsd: usdString(cost.floorUnitPrice!), listTotalUsd: "", lowestOfferUsd: "", rounds: [] }, note: "A dry run: nothing was stored, and buyers cannot see this product yet." };
+  const qty = `${base.units.toLocaleString()} ${pluralUnit(unit)}`;
   const floorTotal = base.units * cost.floorUnitPrice!;
-  const atFloor = ((floorTotal + 9_999n) / 10_000n) * 10_000n;
-  const asks = body.counterUsd ? [toMicro(body.counterUsd.replace(/[$,\s]/g, ""))] : [((floorTotal * 90n) / 100n / 10_000n) * 10_000n, atFloor];
-  const decisions: string[] = [];
-  for (const target of asks) {
-    const d = evaluateCounteroffer(ctx, base, { targetTotal: target }, ext.requirements);
-    const askText = counterAskText(base, { targetTotal: target }, unit);
-    lines.push({ role: "buyer", text: `Counteroffer: ${askText}.` }, { role: "agent", text: counterReply(d, askText, unit), decision: d.decision });
-    decisions.push(d.decision);
+  const lowball = roundDown((floorTotal * 85n) / 100n);
+  const firm = roundDown((floorTotal * 97n) / 100n);
+  const script = body.counterUsd
+    ? [`Can you do $${body.counterUsd.replace(/[$,\s]/g, "")} for ${qty}?`]
+    : [
+        `That is more than we hoped. Can you do ${formatUsd(lowball, 0)} for ${qty}?`,
+        `If you can do ${formatUsd(firm, 0)}, we will place the order this week and pay upfront.`,
+        "What is the lowest price you can do?",
+        `Come on, ${formatUsd(firm, 0)} is all we have.`,
+        `${formatUsd(firm, 0)}, take it or leave it.`,
+      ];
+  const moves: NegotiationMove[] = [];
+  for (const text of script) {
+    buyerTexts.push(text);
+    const r = chatPricing({ ctx, requirements: ext.requirements, state, priced: true, latest: text, buyerTexts, prior: standing, now: ctx.now });
+    state = r.state;
+    standing = r.candidates;
+    lines.push({ role: "buyer", text });
+    if (!r.move) {
+      lines.push({ role: "agent", text: "I read that as a question, not a price; ask the agent in a live chat." });
+      continue;
+    }
+    moves.push(r.move);
+    lines.push({ role: "agent", text: moveReply(r.move, unit), decision: decisionOf(r.move) });
   }
+  const offered = moves.flatMap((m) => (m.offer && m.kind !== "rejected" ? [m.offer.prepaidTotal] : []));
+  const lowest = offered.reduce<bigint | undefined>((a, b) => (a === undefined || b < a ? b : a), undefined);
   return {
     product: { key: item.key, name: item.name, unitLabel: unit },
     adapter: adapter.name,
@@ -508,9 +539,14 @@ export async function testNegotiation(userId: string, importId: string, body: { 
     check: {
       units: base.units.toString(),
       floorUsd: usdString(cost.floorUnitPrice!),
-      lowestTotalUsd: formatUsd(atFloor),
-      belowFloorRefused: body.counterUsd ? undefined : decisions[0] === "rejected",
-      atFloorAccepted: body.counterUsd ? undefined : decisions[1] !== "rejected",
+      listTotalUsd: formatUsd(base.prepaidTotal),
+      lowestOfferUsd: lowest !== undefined ? formatUsd(lowest) : formatUsd(base.prepaidTotal),
+      rounds: moves.map((m) => decisionOf(m)),
+      // Seller-only checks: these name the seller's own floor and never reach a buyer.
+      neverBelowFloor: offered.every((t) => t >= floorTotal),
+      openedAtList: base.origin !== "seller_counter" && (moves[0]?.offer?.prepaidTotal ?? base.prepaidTotal) > floorTotal,
+      lowballRefused: body.counterUsd ? undefined : moves[0] !== undefined && moves[0].kind !== "accepted",
+      heldWhenStalling: body.counterUsd ? undefined : moves.slice(2).some((m) => m.kind === "held" || m.kind === "final" || m.kind === "paused"),
     },
     note: "A dry run: nothing was stored, and buyers cannot see this product yet.",
   };

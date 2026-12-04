@@ -1,6 +1,6 @@
 import { amountText, formatUnitPrice, formatUsd, isInrAmount, offerTotalText, offerUnitText, toMicro, toPaise, type Requirements, pluralUnit, unitFor } from "@proteus/domain";
 import type { AgentAdapter, AgentStep, ComposeInput, ExtractInput, LatestBudget } from "./adapter";
-import { choiceLine, detectInjection, unlistedLines } from "./adapter";
+import { choiceLine, detectInjection, negotiationLines, unlistedLines } from "./adapter";
 import { requestedItems } from "./unlisted";
 
 const KNOWN_INTEGRATIONS: Record<string, string> = {
@@ -127,6 +127,14 @@ export function composeRuleBased(input: ComposeInput): string {
   }
   // Asked only for something the seller does not list: say so, never answer with this product's offers.
   if (input.unlisted && !input.unlisted.alsoListed) return [...lines, ...unlistedLines(input.unlisted)].join("\n\n");
+  // The buyer pushed on price: the reply is the concession policy's position (accept, counter, hold, final, pause),
+  // not the list of standard options again, which the offers panel already shows.
+  if (input.negotiation?.offer) {
+    lines.push(negotiationLines(input.negotiation, unitLabel, view).join(" "));
+    const unsupported = Array.from(new Set(input.negotiation.offer.unsupportedIntegrations));
+    if (unsupported.length) lines.push(`${unsupported.map(cap).join(", ")} is not available from this seller yet, so it is excluded from any agreement.`);
+    return lines.join("\n\n");
+  }
 
   const understood: string[] = [];
   if (requirements.useCase) understood.push(requirements.useCase);

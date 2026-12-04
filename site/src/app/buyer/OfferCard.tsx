@@ -15,7 +15,8 @@ const ORIGIN_LABEL: Record<Offer["origin"], string> = {
   tier: "Published tier",
   budget_fit: "Fits your budget",
   requested_units: "Your requested volume",
-  counter: "Counteroffer",
+  counter: "Your counteroffer",
+  seller_counter: "Agent's offer",
 };
 
 export interface OfferCardProps {
