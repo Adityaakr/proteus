@@ -523,7 +523,7 @@ POST   /api/app/orders/:id/balance                 -> SellerOrder   (after a pai
 POST   /api/app/orders/:id/cancel                  { reason? } -> SellerOrder   (refused once anything is paid)
 
 Public, no sign-in (ids are unguessable; no buyer contact details are returned):
-POST   /api/quotes/:id/direct-order               { currency: "INR"|"USD", buyer: { name, phone?, email?, company? } } -> BuyerOrder (201; the same order on retry; switching currency allowed until a payment is reported)
+POST   /api/quotes/:id/direct-order               { currency: "INR"|"USD", buyer: { name, phone?, email?, company? } } -> BuyerOrder (201; the same order on retry; switching currency allowed until a payment is reported or a gateway checkout link has been opened)
 GET    /api/checkout/:publicId                    -> BuyerOrder (requests with a upi:// link, the seller's gateways, the international link, a timeline)
 POST   /api/checkout/:publicId/requests/:rid/reference  { reference } -> BuyerOrder   (the buyer's UTR: marks the request reported, never paid)
 POST   /api/checkout/:publicId/requests/:rid/gateway    { provider, phone? } -> { url }   (a payment link on the seller's own Razorpay or Cashfree account)

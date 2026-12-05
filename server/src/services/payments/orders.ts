@@ -166,8 +166,8 @@ export async function quotePaymentOptions(deps: PaymentDeps, orgId: string, quot
 
 /**
  * The buyer chooses to pay the seller directly for an agreed offer. Makes the order and its first payment request
- * (the whole amount, or the seller's advance), or returns the existing one. While nothing is reported or paid the
- * buyer may switch between rupees and dollars.
+ * (the whole amount, or the seller's advance), or returns the existing one. The buyer may switch between rupees and
+ * dollars until a payment is reported or a gateway checkout link has been opened.
  */
 export async function createDirectOrder(deps: PaymentDeps, quoteId: string, body: { currency?: unknown; buyer?: unknown }) {
   const q = await deps.store.quote(quoteId);
