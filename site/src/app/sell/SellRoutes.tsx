@@ -12,7 +12,7 @@ import { ActionButton, EmptyState, LoadingCard } from "../seller/kit";
 import { api, isMock } from "../lib/api";
 import { SELL } from "../seller/paths";
 import { AppShell } from "./v1";
-import { useMe } from "./hooks";
+import { useMe, useUsdcPayee } from "./hooks";
 import s from "./sell.module.css";
 
 const Overview = lazy(() => import("../seller/pages/Overview"));
@@ -28,6 +28,8 @@ const Approvals = lazy(() => import("../seller/pages/Approvals"));
 const Deals = lazy(() => import("../seller/pages/Deals"));
 const DealDetail = lazy(() => import("../seller/pages/DealDetail"));
 const Finance = lazy(() => import("../seller/pages/Finance"));
+const Orders = lazy(() => import("../seller/pages/Orders"));
+const OrderDetail = lazy(() => import("../seller/pages/OrderDetail"));
 const StartSelling = lazy(() => import("./onboarding/StartSelling"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Developers = lazy(() => import("./pages/Developers"));
@@ -121,9 +123,16 @@ function SellIndexPage() {
   );
 }
 
+/** Links the USDC payout wallet in the background once the seller exists. */
+function UsdcPayee() {
+  useUsdcPayee();
+  return null;
+}
+
 export default function SellRoutes() {
   return (
     <EnsureQueryClient>
+      <UsdcPayee />
       <Routes>
         <Route index element={<SellIndexPage />} />
         <Route path="start" element={<Page title="New product"><AddProduct /></Page>} />
@@ -135,6 +144,8 @@ export default function SellRoutes() {
         <Route path="approvals" element={<Page title="Approvals">{guarded(<Approvals />)}</Page>} />
         <Route path="deals" element={<Page title="Deals">{guarded(<Deals />)}</Page>} />
         <Route path="deals/:id" element={<Page title="Deals">{guarded(<DealDetail />)}</Page>} />
+        <Route path="orders" element={<Page title="Orders">{guarded(<Orders />)}</Page>} />
+        <Route path="orders/:id" element={<Page title="Orders">{guarded(<OrderDetail />)}</Page>} />
         <Route path="finance" element={<Page title="Payments">{guarded(<Finance />)}</Page>} />
         <Route path="payments" element={<Page title="Payments">{guarded(<Finance />)}</Page>} />
         <Route path="customers" element={<Page title="Customers">{guarded(<Customers />)}</Page>} />

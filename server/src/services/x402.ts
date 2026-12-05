@@ -103,6 +103,9 @@ export async function requirementsFor(sellerSlug: string, productSlug: string, p
   const lp = await loadProductBySlugs(sellerSlug, productSlug);
   const price = lp.row.payPerCallPrice;
   if (!price) throw new HttpError(404, "this product is not sold per call");
+  // Pay-per-call is paid in USDC: a seller that has no payout wallet (it takes rupees only) does not sell per call.
+  if (!lp.org.payeeAddress) throw new HttpError(409, "This seller does not take USDC payments, so this product cannot be paid per call. Ask the seller's agent for an offer instead.");
+  const payee = lp.org.payeeAddress;
   const resource = `${env.WEB_ORIGIN}/api/pay/${sellerSlug}/${productSlug}/execute`;
   // Circle's facilitator requires the seller proof to be signed by the payTo key, so per-call receipts land in
   // the org's server-held collection signer; the owner sweeps them to the payee from settings.
@@ -123,7 +126,7 @@ export async function requirementsFor(sellerSlug: string, productSlug: string, p
   // Gateway batched: paid straight to the seller's payee (no seller proof is needed), valid for Gateway's minimum window.
   const kind = await gatewayKind();
   const gatewayAccepts = kind
-    ? { scheme: "exact", network: env.X402_NETWORK, amount: price.toString(), asset: env.USDC_ADDRESS, payTo: getAddress(lp.org.payeeAddress), maxTimeoutSeconds: kind.minValiditySeconds, resource, description: accepts.description, mimeType: "application/json", extra: { name: kind.name, version: kind.version, verifyingContract: kind.verifyingContract } }
+    ? { scheme: "exact", network: env.X402_NETWORK, amount: price.toString(), asset: env.USDC_ADDRESS, payTo: getAddress(payee), maxTimeoutSeconds: kind.minValiditySeconds, resource, description: accepts.description, mimeType: "application/json", extra: { name: kind.name, version: kind.version, verifyingContract: kind.verifyingContract } }
     : null;
   return { lp, price, resource, nonce, accepts, gatewayAccepts, gatewayKind: kind };
 }

@@ -1,6 +1,6 @@
 /** Sidebar items for the app shell. Kept apart from AppShell so the menu can be checked without rendering the shell. */
 import type { ReactNode } from "react";
-import { Activity, BarChart3, Briefcase, Code2, Handshake, Home, Landmark, LayoutDashboard, MessagesSquare, Package, ShieldCheck, SlidersHorizontal, Sparkles, Store, Users, Wallet } from "lucide-react";
+import { Activity, BarChart3, Briefcase, Code2, Handshake, Home, Landmark, LayoutDashboard, MessagesSquare, Package, Receipt, ShieldCheck, SlidersHorizontal, Sparkles, Store, Users, Wallet } from "lucide-react";
 
 export interface AppNavItem {
   label: string;
@@ -31,6 +31,7 @@ export const SELL_NAV_ORG: AppNavItem[] = [
   { label: "Overview", to: "/app/sell", icon: ic(LayoutDashboard), end: true },
   { label: "Negotiations", to: "/app/sell/negotiations", icon: ic(MessagesSquare) },
   { label: "Deals", to: "/app/sell/deals", icon: ic(Handshake) },
+  { label: "Orders", to: "/app/sell/orders", icon: ic(Receipt) },
   { label: "Customers", to: "/app/sell/customers", icon: ic(Users) },
   { label: "Products & pricing", to: "/app/sell/products", icon: ic(Package) },
   { label: "Create deal agent", to: "/app/sell/create", icon: ic(Sparkles) },

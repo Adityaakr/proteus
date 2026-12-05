@@ -51,10 +51,11 @@ meRoutes.get("/me/deals", async (c) => json(c, await myDeals(auth(c).userId, lis
 meRoutes.get("/me/activity", async (c) => json(c, await myActivity(auth(c).userId)));
 
 const BrandBody = z.object({ logoUrl: z.string().max(100_000).optional(), markUrl: z.string().max(100_000).optional(), tagline: z.string().max(140).optional(), category: z.string().max(32).optional(), website: z.string().max(200).optional(), accent: z.string().max(7).optional(), socials: z.object({ x: z.string().max(200).optional(), instagram: z.string().max(200).optional(), farcaster: z.string().max(200).optional() }).optional() });
-const OrgBody = z.object({ name: z.string().min(2).max(80), slug: z.string().min(2).max(40).optional(), brand: BrandBody.optional() });
+/** `region`: IN (an Indian business: rupees and USDC) or GLOBAL (USDC). No wallet is needed for either. */
+const OrgBody = z.object({ name: z.string().min(2).max(80), slug: z.string().min(2).max(40).optional(), brand: BrandBody.optional(), region: z.enum(["IN", "GLOBAL"]).optional() });
 meRoutes.post("/orgs", async (c) => {
   const b = OrgBody.parse(await c.req.json());
-  return json(c, await createOrg(auth(c).userId, b.name, b.slug, b.brand), 201);
+  return json(c, await createOrg(auth(c).userId, b.name, b.slug, b.brand, { region: b.region }), 201);
 });
 /** Discard a seller account that was never used (wrong wallet); refused once it has any history or an Arc identity. */
 meRoutes.delete("/app/org", requireSession, async (c) => {

@@ -1,6 +1,7 @@
 /**
- * Sign-in without Privy: Circle email OTP (the embedded wallet is a Circle user-controlled wallet on Arc) or an
- * external wallet signing a nonce. Both end in Proteus AI's own session cookie / bearer token.
+ * Sign-in: Privy email (the default), Circle email OTP (the embedded wallet is a Circle user-controlled wallet on Arc,
+ * when AUTH_PROVIDER=circle) or an external wallet signing a nonce. All end in Proteus AI's own session cookie / bearer
+ * token, so the rest of the API never needs to know which one was used.
  */
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -16,7 +17,7 @@ import { SESSION_TTL_SECONDS, issueSession } from "../lib/jwt";
 import { clientIp, limit } from "../lib/ratelimit";
 import { insertWalletLink, userWallets } from "../services/accounts";
 import { CIRCLE_CHAIN, challengeState, contractCallChallenge, emailDeviceToken, ensureWallet, refreshToken, signMessageChallenge, signTypedDataChallenge, transactionState, userFromToken } from "../services/circle";
-import { auth, requireAuth } from "./auth";
+import { auth, privyIdentityEmail, requireAuth, verifyPrivyToken } from "./auth";
 
 export const SESSION_COOKIE = "proteus_auth";
 export const circleAuthRoutes = new Hono();
@@ -38,6 +39,29 @@ async function upsertUser(did: string, email?: string) {
   const [created] = await db.insert(schema.users).values({ id: id("usr"), privyDid: did, email }).returning();
   return created!;
 }
+
+/* ---------- Privy email ---------- */
+
+/**
+ * After the Privy email code is accepted in the browser: turn the Privy access token into a Proteus AI session. The
+ * identity token, when sent, carries the verified email, which is kept on the account (for receipts and alerts). No
+ * wallet is made or needed here; the site makes an embedded one only when the user first pays or takes USDC.
+ */
+circleAuthRoutes.post("/auth/privy/session", async (c) => {
+  limit(`privy-session:${ip(c)}`, 30);
+  const b = z.object({ accessToken: z.string().min(20).max(8192), identityToken: z.string().min(20).max(16384).optional() }).parse(await c.req.json());
+  let did: string;
+  try {
+    ({ did } = await verifyPrivyToken(b.accessToken));
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(401, "Your sign-in could not be verified. Request a new code and try again.");
+  }
+  const email = b.identityToken ? await privyIdentityEmail(b.identityToken, did).catch(() => undefined) : undefined;
+  const u = await upsertUser(did, email);
+  const token = await startSession(c, u.id);
+  return json(c, { token, userId: u.id, email: u.email ?? email ?? null });
+});
 
 /* ---------- Circle email OTP ---------- */
 

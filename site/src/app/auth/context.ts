@@ -44,9 +44,12 @@ export interface AuthValue {
   login: () => void;
   /** Circle only: sends an email OTP, opens Circle's code entry, and finishes with a Proteus AI session. */
   emailLogin?: (email: string) => Promise<void>;
-  /** Circle only: sign in with a browser wallet by signing a nonce. */
-  /** Signs in with a browser wallet; `walletId` (EIP-6963 rdns) picks which one when several are installed. */
+  /** Privy: a one-time code by email, entered on our own sign-in page (no wallet, PIN or seed phrase). */
+  emailCode?: { send: (email: string) => Promise<void>; verify: (code: string) => Promise<void> };
+  /** Signs in with a browser wallet by signing a nonce; `walletId` (EIP-6963 rdns) picks which one when several are installed. */
   loginWithWallet?: (walletId?: string) => Promise<void>;
+  /** Why the last sign-in did not finish (shown on the sign-in page), else null. */
+  loginError?: string | null;
   /** False for MPC wallets (Circle) where there is no key to export. */
   canExportWallet: boolean;
   logout: () => Promise<void>;
@@ -63,6 +66,11 @@ export interface AuthValue {
   me: MeResponse | undefined;
   meStatus: "idle" | "loading" | "ready" | "unauthorized" | "error";
   refetchMe: () => void;
+  /**
+   * The account's USDC wallet, made when first needed (taking or paying USDC) and never asked for at sign-up. Privy: an
+   * embedded wallet created and linked silently. Returns its address; throws when none can be made here.
+   */
+  ensureWallet: () => Promise<Address>;
   /** Viem WalletClient on Arc testnet for the account wallet. Throws in mock mode or with no wallet. */
   getWalletClient: () => Promise<WalletClient>;
   /** Opens Privy's key export modal for the embedded wallet. */
@@ -88,6 +96,9 @@ export const DEFAULT_AUTH: AuthValue = {
   me: undefined,
   meStatus: "idle",
   refetchMe: noop,
+  ensureWallet: async () => {
+    throw new Error("Sign in to use your wallet.");
+  },
   getWalletClient: async () => {
     throw new Error("Sign in to use your wallet.");
   },

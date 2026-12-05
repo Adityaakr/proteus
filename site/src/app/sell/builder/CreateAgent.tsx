@@ -16,6 +16,7 @@ import { EmbedCard } from "../developers/EmbedCard";
 import { EndpointsCard } from "../developers/EndpointsCard";
 import { AgentIdentityCard } from "../developers/IdentityCards";
 import { useMe } from "../hooks";
+import { PayoutNotice } from "../../seller/parts/PayoutNotice";
 import { useAuth, v1 } from "../v1";
 import { isMock } from "../../lib/api";
 import { CHECK_SOURCES, type AnswersPatch, type BuilderImport, type BusinessType, type DraftItem, type ImportResult, type Question, type TestNegotiation } from "./types";
@@ -39,7 +40,7 @@ const usd = (v: string | null | undefined) => (v ? `$${Number(v).toLocaleString(
 const STEPS: { q: Question | "read" | "test" | "publish"; label: string }[] = [
   { q: "read", label: "Read your website" },
   { q: "business", label: "Confirm your business" },
-  { q: "rate", label: "Prices in USDC" },
+  { q: "rate", label: "Your dollar rate" },
   { q: "products", label: "Products open to deals" },
   { q: "prices", label: "Prices for quote-only items" },
   { q: "floors", label: "How low the agent may go" },
@@ -393,7 +394,7 @@ function RateQ({ r, a, busy, err, onSave }: QProps & { r: ImportResult; a: NonNu
   const ok = /^\d+(\.\d{1,6})?$/.test(rate.trim()) && Number(rate) > 0;
   return (
     <div className={b.q}>
-      <p>Your prices are in <strong>{cur}</strong>. Deals on Proteus AI are paid in USDC, so I convert your list prices to dollars. {r.fx ? <>The {r.fx.source} on {r.fx.asOf} is 1 USD = {r.fx.rate} {cur}; use it or set your own.</> : "Tell me the rate you use."}</p>
+      <p>Your prices are in <strong>{cur}</strong>, and buyers see them in {cur}. Your agent also quotes in US dollars for buyers abroad and AI agents, so it needs the rate you use. {r.fx ? <>The {r.fx.source} on {r.fx.asOf} is 1 USD = {r.fx.rate} {cur}; use it or set your own.</> : "Tell me the rate you use."}</p>
       <div className={b.inline}>
         <span className="body3">1 USD =</span>
         <Field id="usd-rate" label={`${cur} per USD`} hideLabel value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" className={b.small} />
@@ -648,7 +649,7 @@ function Review({ view, setView }: { view: BuilderImport; setView: (v: BuilderIm
       <p>Here is what your deal agent will sell. List prices are public; floors are <strong>seller only</strong>: buyers never see them, and the engine refuses any offer below them.</p>
       <div className={b.tableWrap}>
         <table className={b.table}>
-          <thead><tr><th>Product</th><th>On your site</th><th>List (USDC)</th><th>Bulk tier</th><th><Lock size={11} aria-hidden /> Floor</th><th /></tr></thead>
+          <thead><tr><th>Product</th><th>On your site</th><th>List (USD)</th><th>Bulk tier</th><th><Lock size={11} aria-hidden /> Floor</th><th /></tr></thead>
           <tbody>
             {items.map((i) => (
               <tr key={i.key} className={i.issues.length ? b.issueRow : ""}>
@@ -740,40 +741,38 @@ function RetryPublishCard({ view, setView }: { view: BuilderImport; setView: (v:
 }
 
 function PublishCard({ view, setView, tested }: { view: BuilderImport; setView: (v: BuilderImport) => void; tested: boolean }) {
-  const { me } = useMe();
   const { refetchMe } = useAuth();
   const [ok, setOk] = useState(false);
   const d = view.draft!;
   const pub = useMutation({ mutationFn: () => v1.builder.publish(view.id), onSuccess: (v) => { setView(v); refetchMe(); } });
-  const wallet = me?.wallets?.find((w) => w.primary)?.address;
   const blocked = d.items.filter((i) => i.included && i.issues.length).length;
   const toCheck = d.items.filter((i) => i.included && i.check).length;
   return (
     <div className={b.q}>
       <p>
         Ready to publish <strong>{d.included} product{d.included === 1 ? "" : "s"}</strong>{view.org ? <> to <strong>{view.org.name}</strong></> : <> as <strong>{view.answers?.businessName}</strong></>} on Proteus AI <StatusTag network={view.network} />.
-        {view.org ? "" : " This creates your seller account on the wallet you are signed in with: you own it, and payouts go to it."}
+        {view.org ? "" : " This creates your seller account, owned by the account you are signed in with. No wallet is needed: after publishing, add your UPI ID (and any other way to get paid) in Seller settings."}
       </p>
-      {!view.org && wallet && <p className={b.fine}>Owner and payout wallet: <MonoValue value={wallet} short /></p>}
-      {!view.org && !wallet && <Notice tone="warn" title="Link a wallet first">Payouts need a wallet. Add one from your account, then come back: your answers are saved.</Notice>}
       {!tested && <Notice tone="info">Tip: run the test negotiation above first.</Notice>}
       <label className={b.checkLine}>
         <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
         {toCheck ? `I checked these prices and floors, and the ${toCheck} product${toCheck === 1 ? "" : "s"} read from page text. Publish them.` : "I checked these prices and floors. Publish them."}
       </label>
       {pub.isError && <Notice tone="danger" title="Could not publish">{errorMessage(pub.error)}</Notice>}
-      <div><ActionButton icon loading={pub.isPending} loadingLabel="Publishing" disabled={!ok || blocked > 0 || (!view.org && !wallet) || d.included > d.maxPublish} onClick={() => pub.mutate()}>Publish my deal agent</ActionButton></div>
+      <div><ActionButton icon loading={pub.isPending} loadingLabel="Publishing" disabled={!ok || blocked > 0 || d.included > d.maxPublish} onClick={() => pub.mutate()}>Publish my deal agent</ActionButton></div>
     </div>
   );
 }
 
 function Done({ view }: { view: BuilderImport }) {
   const p = view.published!;
+  const payments = useMe().me?.org?.payments;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const mcp = JSON.stringify({ mcpServers: { proteus: { command: "pnpm", args: ["--dir", "/path/to/proteus/packages/mcp", "exec", "tsx", "src/index.ts"], env: { PROTEUS_API_URL: origin, PROTEUS_MAX_PREPAID_USDC: "50" } } } }, null, 2);
   return (
     <div className={b.q}>
-      <p><CheckCircle2 size={15} className={b.ok} aria-hidden /> Your deal agent is live for <strong>{p.products.length} product{p.products.length === 1 ? "" : "s"}</strong>. It quotes from your list prices, negotiates down to your floors and no further, and every deal is paid into USDC escrow on Arc.</p>
+      <p><CheckCircle2 size={15} className={b.ok} aria-hidden /> Your deal agent is live for <strong>{p.products.length} product{p.products.length === 1 ? "" : "s"}</strong>. It quotes from your list prices and negotiates down to your floors and no further. Buyers pay you directly: in rupees to your own UPI ID or gateway, from abroad through your own account, or in USDC.</p>
+      <PayoutNotice />
       <div className={b.outputs}>
         <Card title="Your store page" subtitle="One deal agent for every product. Share it anywhere." actions={<StatusTag network={view.network} />}>
           <MonoValue value={`${origin}/app/market/${p.orgSlug}`} copy label="store link" />
@@ -785,7 +784,7 @@ function Done({ view }: { view: BuilderImport }) {
           <pre className={b.code}>{mcp}</pre>
           <p className={b.fine}>Buyers paste this into their MCP client. See the <Link to="/docs/quickstart-agent">agent quickstart</Link>.</p>
         </Card>
-        <AgentIdentityCard />
+        {payments?.usdc.enabled && <AgentIdentityCard />}
       </div>
     </div>
   );

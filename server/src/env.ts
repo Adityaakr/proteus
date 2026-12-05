@@ -45,7 +45,7 @@ const Env = z.object({
   CIRCLE_WALLET_ADDRESS: address.optional(),
   /** Circle user-controlled wallets app id (console > Wallets > User-controlled). With CIRCLE_API_KEY it enables Circle sign-in. */
   CIRCLE_APP_ID: z.string().optional(),
-  /** Which sign-in the site offers: "circle" (email OTP + Circle wallet) or "privy". Defaults to circle when configured. */
+  /** Which sign-in the site offers: "privy" (email one-time code, the default) or "circle" (email OTP + Circle wallet). */
   AUTH_PROVIDER: z.enum(["privy", "circle"]).optional(),
 
   ANTHROPIC_API_KEY: z.string().optional(),
@@ -137,7 +137,12 @@ export const features = {
   circleAuth: Boolean(env.CIRCLE_API_KEY && env.CIRCLE_APP_ID),
   /** Circle email sign-in creates a wallet on this chain; a TEST key cannot do that on mainnet (Circle refuses), so email is hidden there until a LIVE key is set. */
   circleEmail: Boolean(env.CIRCLE_API_KEY && env.CIRCLE_APP_ID) && !(networkOf(env.CHAIN_ID) === "mainnet" && env.CIRCLE_API_KEY!.startsWith("TEST_API_KEY")),
-  authProvider: (env.AUTH_PROVIDER ?? (env.CIRCLE_API_KEY && env.CIRCLE_APP_ID ? "circle" : "privy")) as "privy" | "circle",
+  /**
+   * How people sign in: Privy email by default (no wallet, PIN or seed phrase; an embedded wallet is made only when
+   * someone pays or takes USDC). AUTH_PROVIDER=circle keeps the older Circle email + PIN sign-in. Wallet sign-in works
+   * with either.
+   */
+  authProvider: (env.AUTH_PROVIDER ?? "privy") as "privy" | "circle",
   viemRelayer: Boolean(env.RELAYER_PRIVATE_KEY),
   escrow: Boolean(env.ESCROW_ADDRESS),
   sellerSigner: Boolean(env.SELLER_SIGNER_PRIVATE_KEY),

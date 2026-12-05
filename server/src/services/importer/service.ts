@@ -9,7 +9,7 @@
  */
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { emptyConcession, formatUsd, listTotalFor, pluralUnit, toPublicCandidate, toPublicMove, type Candidate, type ConcessionState, type EvaluationContext, type NegotiationMove, type Requirements } from "@proteus/domain";
+import { emptyConcession, formatUsd, isRate, listTotalFor, pluralUnit, toPublicCandidate, toPublicMove, type Candidate, type ConcessionState, type EvaluationContext, type NegotiationMove, type Requirements } from "@proteus/domain";
 import { detectInjection, getAgentAdapter, redactPersonalData, type ConversationTurn } from "../../agent";
 import { db, schema } from "../../db";
 import { env, features } from "../../env";
@@ -642,12 +642,18 @@ async function publishItems(userId: string, row: Row, result: StoredResult, answ
   let org = await userOrg(userId);
   if (!org) {
     const brand = { website: result.brand.website, tagline: (answers.tagline ?? result.brand.tagline ?? result.brand.description ?? "").slice(0, 140) || undefined, category: STORE_CATEGORY[(answers.businessType ?? "other") as BusinessType], ...(Object.keys(result.brand.socials).length ? { socials: result.brand.socials } : {}), ...(result.brand.logoUrl && /^data:image\/|\.(png|svg|jpe?g|webp)(\?|$)/i.test(result.brand.logoUrl) ? { logoUrl: result.brand.logoUrl } : {}) };
+    // A shop whose website sells in rupees is an Indian business: it takes rupees (UPI or its own gateway) as well as
+    // USDC, shows buyers rupees first, and converts at the rate the owner gave. Anything else starts with USDC.
+    const site = result.fx?.currency;
+    const region = site && site !== "INR" ? ("GLOBAL" as const) : ("IN" as const);
+    const rate = site === "INR" && answers.usdRate && isRate(answers.usdRate) ? answers.usdRate : undefined;
+    const opts = { region, ...(site === "INR" ? { currency: { display: "INR" as const, ...(rate ? { rate: { mode: "fixed" as const, perUsd: rate, asOf: new Date().toISOString().slice(0, 10) } } : {}) } } : {}) };
     try {
-      await createOrg(userId, businessName, undefined, brand);
+      await createOrg(userId, businessName, undefined, brand, opts);
     } catch (e) {
       // A brand field the site supplied may not pass validation (an odd logo URL); publish without it rather than fail.
       if (!(e instanceof HttpError) || e.status !== 400) throw e;
-      await createOrg(userId, businessName, undefined, { website: brand.website, category: brand.category });
+      await createOrg(userId, businessName, undefined, { website: brand.website, category: brand.category }, opts);
     }
     org = await userOrg(userId);
     if (!org) throw new HttpError(500, "the seller account was not created");

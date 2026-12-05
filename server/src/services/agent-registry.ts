@@ -65,6 +65,7 @@ export async function registrationInputs(orgId: string, origin: string) {
   const [org] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, orgId));
   if (!org) throw new HttpError(404, "seller not found");
   if (org.label !== "live" || !org.ownerAddress) throw new HttpError(409, "Only a live seller with an owner wallet can register on Arc.");
+  if (!org.payeeAddress) throw new HttpError(409, "Turn on USDC payments first (Settings, How you get paid): registering on Arc names the wallet USDC is paid to.");
   const signer = (await ensureOrgSigner(orgId)).address;
   return {
     chainId: env.CHAIN_ID,
@@ -91,6 +92,8 @@ export async function confirmRegistration(orgId: string, txHash: Hex) {
   const [org] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, orgId));
   if (!org) throw new HttpError(404, "seller not found");
   if (!org.ownerAddress) throw new HttpError(409, "This seller has no owner wallet.");
+  if (!org.payeeAddress) throw new HttpError(409, "Turn on USDC payments first (Settings, How you get paid): registering on Arc names the wallet USDC is paid to.");
+  const payeeAddress = org.payeeAddress;
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash, timeout: 60_000 });
   if (receipt.status !== "success") throw new HttpError(409, "The registration transaction reverted on chain.");
   const [ev] = parseEventLogs({ abi: IDENTITY_REGISTRY_ABI, eventName: "Registered", logs: receipt.logs.filter((l) => isAddressEqual(l.address, registry())) });
@@ -99,7 +102,7 @@ export async function confirmRegistration(orgId: string, txHash: Hex) {
   const owner = (await publicClient.readContract({ address: registry(), abi: IDENTITY_REGISTRY_ABI, functionName: "ownerOf", args: [agentId] })) as Address;
   if (!isAddressEqual(owner, getAddress(org.ownerAddress))) throw new HttpError(409, `The agent is owned by ${owner}, not this seller's owner wallet ${org.ownerAddress}.`);
   const [payee, signer] = await Promise.all([readMetaAddress(agentId, AGENT_METADATA_KEYS.payee), readMetaAddress(agentId, AGENT_METADATA_KEYS.signer)]);
-  if (!payee || !isAddressEqual(payee, getAddress(org.payeeAddress))) throw new HttpError(409, "The on-chain payee does not match this seller's payout address.");
+  if (!payee || !isAddressEqual(payee, getAddress(payeeAddress))) throw new HttpError(409, "The on-chain payee does not match this seller's payout address.");
   if (!signer || !isAddressEqual(signer, getAddress(org.sellerSignerAddress))) throw new HttpError(409, "The on-chain signer does not match this seller's current signer.");
   await db.update(schema.orgs).set({ agentId: agentId.toString(), agentOwner: owner, agentRegisteredTx: txHash }).where(and(eq(schema.orgs.id, orgId)));
   bindingCache.delete(orgId);
@@ -131,7 +134,7 @@ export async function assertAgentBinding(org: Org): Promise<void> {
       readMetaAddress(id, AGENT_METADATA_KEYS.signer),
     ]);
     if (org.agentOwner && !isAddressEqual(owner, getAddress(org.agentOwner))) reason = "This seller's on-chain agent identity changed owner; quoting is paused until the seller confirms it again.";
-    else if (!payee || !isAddressEqual(payee, getAddress(org.payeeAddress))) reason = "This seller's on-chain payee no longer matches its payout address; quoting is paused until they match.";
+    else if (!payee || !org.payeeAddress || !isAddressEqual(payee, getAddress(org.payeeAddress))) reason = "This seller's on-chain payee no longer matches its payout address; quoting is paused until they match.";
     else if (!signer || !isAddressEqual(signer, getAddress(org.sellerSignerAddress))) reason = "This seller's on-chain signer no longer matches its current signer; the seller needs to update it on Arc.";
   } catch (e) {
     console.warn(`[agent-registry] could not read agent ${org.agentId} for ${org.slug}: ${(e as Error).message}`);

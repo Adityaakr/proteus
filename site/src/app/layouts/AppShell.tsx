@@ -49,13 +49,15 @@ function matches(pathname: string, it: AppNavItem) {
 
 export function AppShell({ children, title, actions }: AppShellProps) {
   const { pathname } = useLocation();
-  const { me } = useAuth();
+  const { me, wallet, mock } = useAuth();
   const hasOrg = Boolean(me?.org);
+  // No wallet yet (a business that takes rupees, a buyer who pays by UPI): no Wallet item; the account menu still links it.
+  const withWallet = (items: AppNavItem[]) => (wallet || mock ? items : items.filter((it) => it.to !== "/app/wallet"));
   const sell = hasOrg ? SELL_NAV_ORG : SELL_NAV_START;
   // Which side the account is on: the stored choice, else whichever side the current path belongs to.
   const stored = me?.mode ?? (() => { try { return localStorage.getItem("proteus:mode") as "buy" | "sell" | null; } catch { return null; } })();
   const mode: "buy" | "sell" = pathname.startsWith("/app/sell") ? "sell" : stored === "sell" && pathname === "/app" ? "sell" : stored === "sell" && !pathname.startsWith("/app/") ? "sell" : stored ?? "buy";
-  const sideItems = mode === "sell" ? [...sell, BUY_NAV[4]!] : BUY_NAV;
+  const sideItems = withWallet(mode === "sell" ? [...sell, BUY_NAV[4]!] : BUY_NAV);
   const all = [...BUY_NAV, ...sell, SETTINGS];
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -72,9 +74,9 @@ export function AppShell({ children, title, actions }: AppShellProps) {
   // org but no specific section (the sell overview), nothing in the Sell group is forced active.
   const active = all.filter((it) => matches(pathname, it)).sort((a, b) => b.to.length - a.to.length)[0];
   const heading = title ?? active?.label ?? "Proteus AI";
-  const tabs: AppNavItem[] = mode === "sell"
+  const tabs: AppNavItem[] = withWallet(mode === "sell"
     ? [sell[0]!, ...(hasOrg ? [SELL_NAV_ORG[2]!, SELL_NAV_ORG[1]!] : []), BUY_NAV[4]!, { label: "Buy", short: "Buy", to: "/app", icon: ic(Store), end: true }]
-    : [BUY_NAV[0]!, BUY_NAV[1]!, BUY_NAV[3]!, BUY_NAV[4]!, { label: "Sell", short: "Sell", to: "/app/sell", icon: ic(Briefcase) }];
+    : [BUY_NAV[0]!, BUY_NAV[1]!, BUY_NAV[3]!, BUY_NAV[4]!, { label: "Sell", short: "Sell", to: "/app/sell", icon: ic(Briefcase) }]);
   const tabActive = tabs.filter((it) => matches(pathname, it)).sort((a, b) => b.to.length - a.to.length)[0];
 
   return (
@@ -231,12 +233,14 @@ function AccountMenu() {
                   <CopyButton value={wallet.address} label="Copy wallet address" />
                 </span>
               )}
-              <span className="body3">{wallet ? walletLabel(wallet) : "Wallet"} on {ARC_NETWORK_NAMES[defaultNetwork()]}{wallet?.type === "external" && !wallet.connected ? ", not connected" : ""}</span>
+              {wallet && <span className="body3">{walletLabel(wallet)} on {ARC_NETWORK_NAMES[defaultNetwork()]}{wallet.type === "external" && !wallet.connected ? ", not connected" : ""}</span>}
             </div>
-            <div className={s.menuGroup}>
-              <span className={s.menuGroupLabel}>Wallets</span>
-              <WalletPicker compact onPick={() => setOpen(false)} />
-            </div>
+            {wallet && (
+              <div className={s.menuGroup}>
+                <span className={s.menuGroupLabel}>Wallets</span>
+                <WalletPicker compact onPick={() => setOpen(false)} />
+              </div>
+            )}
             <Link role="menuitem" to="/app/wallet" className={s.menuItem} onClick={() => setOpen(false)}>
               <Wallet size={16} strokeWidth={2} aria-hidden /> Wallet
             </Link>

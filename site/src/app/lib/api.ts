@@ -237,6 +237,13 @@ export const api = {
   /* Quotes */
   quote: (id: string, buyer?: string) => request<T.Quote>("GET", `/quotes/${enc(id)}${buyer ? `?buyer=${enc(buyer)}` : ""}`),
   acceptQuote: (id: string, body: { buyerAddress: string; buyerSignature: string }) => request<T.Deal>("POST", `/quotes/${enc(id)}/accept`, { body }),
+  /** Pay the seller directly (rupees by UPI or its gateway, or USD through its international account) instead of USDC. */
+  directOrder: (quoteId: string, body: { currency: "INR" | "USD"; buyer: T.BuyerDetails }) => request<T.BuyerOrder>("POST", `/quotes/${enc(quoteId)}/direct-order`, { body }),
+  payOrder: (publicId: string) => request<T.BuyerOrder>("GET", `/checkout/${enc(publicId)}`),
+  /** The buyer paid and gives the reference its UPI or bank app shows (UTR). The seller still confirms it. */
+  reportPayment: (publicId: string, requestId: string, reference: string) => request<T.BuyerOrder>("POST", `/checkout/${enc(publicId)}/requests/${enc(requestId)}/reference`, { body: { reference } }),
+  /** A payment link on the seller's own Razorpay or Cashfree account. Cashfree needs the buyer's phone. */
+  gatewayCheckout: (publicId: string, requestId: string, body: { provider: T.GatewayProvider; phone?: string }) => request<{ url: string }>("POST", `/checkout/${enc(publicId)}/requests/${enc(requestId)}/gateway`, { body }),
   rotateServiceKey: (dealId: string, body: { address: string; ts: number; signature: string }) => request<T.Deal>("POST", `/deals/${enc(dealId)}/service/rotate-key`, { body }),
 
   /* Deals (buyer) */
@@ -302,6 +309,8 @@ export const api = {
   circleContractCall: (body: { userToken: string; walletId: string; contractAddress: string; callData: string; refId?: string }) => request<{ challengeId: string }>("POST", "/auth/circle/contract-call", { body }),
   circleChallenge: (id: string, userToken: string) => request<{ status: string; type: string; correlationIds: string[]; errorMessage: string | null }>("GET", `/auth/circle/challenge/${enc(id)}`, { headers: { "x-circle-user-token": userToken } }),
   circleTx: (id: string, userToken: string) => request<{ state: string; txHash: string | null; errorReason: string | null }>("GET", `/auth/circle/tx/${enc(id)}`, { headers: { "x-circle-user-token": userToken } }),
+  /** Turns a Privy sign-in into a Proteus AI session; the identity token carries the verified email. */
+  privySession: (body: { accessToken: string; identityToken?: string }) => request<{ token: string; userId: string; email: string | null }>("POST", "/auth/privy/session", { body }),
   walletLoginNonce: (address: string) => request<{ nonce: string; message: string }>("POST", "/auth/wallet/nonce", { body: { address } }),
   walletLogin: (body: { address: string; nonce: string; signature: string }) => request<{ token: string; userId: string }>("POST", "/auth/wallet", { body }),
   logout: () => request<{ ok: boolean }>("POST", "/auth/logout"),
@@ -314,7 +323,7 @@ export const api = {
   meNegotiations: (q?: string) => request<T.NegotiationSummary[]>("GET", `/me/negotiations${searchQs(q)}`),
   meDeals: (q?: string) => request<T.DealSummary[]>("GET", `/me/deals${searchQs(q)}`),
   meActivity: () => request<T.MeActivity>("GET", "/me/activity"),
-  createOrg: (body: { name: string; slug?: string; brand?: T.SellerBrand }) => request<T.MeOrg>("POST", "/orgs", { body }),
+  createOrg: (body: { name: string; slug?: string; brand?: T.SellerBrand; region?: T.PaymentRegion }) => request<T.MeOrg>("POST", "/orgs", { body }),
 
   /* Create your deal agent: read a website, answer the questions, test, publish (signed-in account). */
   builder: {
@@ -406,6 +415,19 @@ export const api = {
     setWebhookUrl: (url: string | null) => request<D.WebhookSettings>("PUT", "/app/developers/webhook", { body: { url } }),
     rotateWebhookSecret: () => request<D.WebhookSettings>("POST", "/app/developers/webhook/secret", { body: {} }),
     testWebhook: () => request<D.WebhookTestResult>("POST", "/app/developers/webhook/test", { body: {} }),
+    /** How you get paid: rupees (UPI ID, Razorpay or Cashfree), international and USDC. 409 wallet_required turning USDC on with no wallet. */
+    paymentSettings: () => request<T.PaymentSettings>("GET", "/app/payments/settings"),
+    savePaymentSettings: (body: T.PaymentSettingsPatch) => request<T.PaymentSettings>("PUT", "/app/payments/settings", { body }),
+    /** The seller's own gateway keys: checked with the gateway, kept encrypted, never shown again. */
+    connectGateway: (provider: T.GatewayProvider, body: { keyId: string; secret: string; webhookSecret?: string; mode?: "test" | "live" }) => request<T.PaymentSettings>("PUT", `/app/payments/gateways/${enc(provider)}`, { body }),
+    disconnectGateway: (provider: T.GatewayProvider) => request<T.PaymentSettings>("DELETE", `/app/payments/gateways/${enc(provider)}`),
+    /** Orders buyers pay to you directly, and confirming the payments. */
+    orders: (q?: string) => request<{ orders: T.SellerOrderRow[] }>("GET", `/app/orders${searchQs(q)}`),
+    order: (id: string) => request<T.SellerOrder>("GET", `/app/orders/${enc(id)}`),
+    confirmPayment: (id: string, requestId: string, body: { via?: T.PaidVia; note?: string }) => request<T.SellerOrder>("POST", `/app/orders/${enc(id)}/requests/${enc(requestId)}/confirm`, { body }),
+    rejectPayment: (id: string, requestId: string, reason: string) => request<T.SellerOrder>("POST", `/app/orders/${enc(id)}/requests/${enc(requestId)}/reject`, { body: { reason } }),
+    requestBalance: (id: string) => request<T.SellerOrder>("POST", `/app/orders/${enc(id)}/balance`, { body: {} }),
+    cancelOrder: (id: string, reason?: string) => request<T.SellerOrder>("POST", `/app/orders/${enc(id)}/cancel`, { body: reason ? { reason } : {} }),
   },
 };
 
@@ -445,4 +467,8 @@ export const qk = {
   marketSellers: ["market", "sellers"] as const,
   balances: (address: string) => ["balances", address.toLowerCase()] as const,
   record: (id: string) => ["record", id] as const,
+  payOrder: (id: string) => ["pay-order", id] as const,
+  paymentSettings: ["sell", "payment-settings"] as const,
+  orders: (q = "") => ["sell", "orders", q] as const,
+  order: (id: string) => ["sell", "order", id] as const,
 };

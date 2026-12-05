@@ -13,14 +13,14 @@
  */
 import { formatInr, formatUnitPrice, formatUsd, fromPaise, mulDivFloor, toPaise, type FxRate } from "@proteus/domain";
 import { HttpError } from "../lib/http";
-import { checkDealOpen, checkDeliveryInput, deliveryInputOf, parseFloor, parseListing, parseOrderStatus, parseOrderUpdateBody, parseTiers, planDelivery, ORDER_LABEL } from "./seller-api-rules";
+import { checkDealOpen, checkDeliveryInput, deliveryInputOf, parseConfirmBody, parseFloor, parseListing, parseNewProduct, parseOrderStatus, parseOrderUpdateBody, parseTiers, planDelivery, ORDER_LABEL } from "./seller-api-rules";
 
 /** The published sandbox key. Not a secret: it opens only this module's fixtures. */
 export const SANDBOX_KEY = "psk_sandbox_demo_seller_testnet_read_only";
 /** The sandbox mirrors /v1/seller/* under this prefix (relative to /api). */
 export const SANDBOX_PREFIX = "/v1/sandbox/seller";
-export const SANDBOX_READ_SCOPES = ["deals:read", "usage:read", "payments:read"] as const;
-export const SANDBOX_DRY_RUN_SCOPES = ["products:write", "deliveries:write"] as const;
+export const SANDBOX_READ_SCOPES = ["deals:read", "usage:read", "payments:read", "quotes:read", "orders:read"] as const;
+export const SANDBOX_DRY_RUN_SCOPES = ["products:write", "deliveries:write", "orders:write"] as const;
 
 const ORIGIN = "https://ai.proteus.co.in";
 const ORG = { id: "org_sandbox", slug: "sandbox-supply", name: "Sandbox Supply Co. (demo)", label: "sandbox" };
@@ -64,8 +64,28 @@ const DEALS: readonly FixtureDeal[] = Object.freeze([
   },
 ]);
 
+/** A demo order paid in rupees by UPI: the advance confirmed, the balance reported by the buyer and not yet confirmed. */
+interface FixtureRequest { id: string; seq: number; kind: string; amount: bigint; reference: string; status: string; buyerReference: string | null; paidVia: string | null; confirmedBy: string | null; paidAt: string | null; createdAt: string }
+interface FixtureOrder { id: string; publicId: string; quoteId: string; negotiationId: string; productId: string; status: string; currency: "INR"; total: bigint; usdcTotal: bigint; summary: { product: string; tier: string; units: string; unitLabel: string }; buyer: { name: string; email: string; company: string }; requests: FixtureRequest[]; createdAt: string }
+
+const ORDERS: readonly FixtureOrder[] = Object.freeze([
+  {
+    id: "ord_sandbox_upi", publicId: "pay_sandbox_upi", quoteId: "q_sandbox_upi", negotiationId: "neg_sandbox_upi", productId: "prd_sandbox_tees", status: "part_paid", currency: "INR",
+    total: 4_500_000n, usdcTotal: 485_550_000n, summary: { product: "Custom tees", tier: "Bulk", units: "70", unitLabel: "tee" }, buyer: { name: "Asha Rao (demo)", email: "asha@example.com", company: "Demo Events" }, createdAt: AT("16"),
+    requests: [
+      { id: "preq_sandbox_advance", seq: 1, kind: "advance", amount: 2_250_000n, reference: "PRT-DEMOADV1", status: "paid", buyerReference: "412300000001", paidVia: "upi", confirmedBy: "seller:usr_sandbox", paidAt: AT("16"), createdAt: AT("16") },
+      { id: "preq_sandbox_balance", seq: 2, kind: "balance", amount: 2_250_000n, reference: "PRT-DEMOBAL2", status: "reported", buyerReference: "412300000002", paidVia: null, confirmedBy: null, paidAt: null, createdAt: AT("18") },
+    ],
+  },
+]);
+
+const QUOTES = Object.freeze([
+  { id: "q_sandbox_upi", negotiationId: "neg_sandbox_upi", productId: "prd_sandbox_tees", status: "approved", product: "Custom tees", tier: "Bulk", units: "70", unitLabel: "tee", prepaidTotal: "485550000", localPrice: { currency: "INR", unitPrice: "642.86", total: "45000.00", stated: true, rate: SANDBOX_RATE_JSON() }, expiresAt: AT("17"), createdAt: AT("16"), dealId: null, order: { id: "ord_sandbox_upi", status: "part_paid", currency: "INR" }, offerUrl: `${ORIGIN}/pay/offer/q_sandbox_upi` },
+  { id: "q_sandbox_usdc", negotiationId: "neg_sandbox_usdc", productId: "prd_sandbox_tees", status: "accepted", product: "Custom tees", tier: "Starter", units: "10", unitLabel: "tee", prepaidTotal: "66000000", localPrice: null, expiresAt: AT("19"), createdAt: AT("18"), dealId: "deal_sandbox_active", order: null, offerUrl: `${ORIGIN}/pay/offer/q_sandbox_usdc` },
+]);
+
 /** Ids to try in the docs and the Developers page. */
-export const SANDBOX_IDS = { product: PRODUCTS[0]!.id, deal: DEALS[0]!.id, settledDeal: DEALS[1]!.id, closedDeal: DEALS[2]!.id } as const;
+export const SANDBOX_IDS = { product: PRODUCTS[0]!.id, deal: DEALS[0]!.id, settledDeal: DEALS[1]!.id, closedDeal: DEALS[2]!.id, order: ORDERS[0]!.id, orderRequest: ORDERS[0]!.requests[1]!.id } as const;
 
 /* ---------------------------------------------------------------- auth */
 
@@ -81,6 +101,9 @@ export function sandboxAuth(authorization: string | undefined) {
 
 /** The demo seller's fixed rate, so rupee prices and floors can be dry-run here like on a real seller with a rate. */
 export const SANDBOX_RATE: FxRate = Object.freeze({ currency: "INR", perUsd: "92.68", asOf: "2026-11-20", kind: "fixed", source: "Sandbox demo rate" });
+function SANDBOX_RATE_JSON() {
+  return { currency: "INR", perUsd: "92.68", asOf: "2026-11-20", kind: "fixed", source: "Sandbox demo rate" };
+}
 
 const productOut = (p: FixtureProduct, tiers: FixtureTier[] = p.tiers, active = p.active) => ({
   id: p.id, slug: p.slug, name: p.name, active, unitLabel: p.unitLabel,
@@ -140,12 +163,43 @@ function payments() {
   };
 }
 
+const inr = (paise: bigint) => formatInr(paise);
+const paidOf = (o: FixtureOrder, rs: FixtureRequest[] = o.requests) => rs.filter((r) => r.status === "paid").reduce((s, r) => s + r.amount, 0n);
+
+const orderSummary = (o: FixtureOrder) => ({
+  id: o.id, publicId: o.publicId, quoteId: o.quoteId, status: o.status, currency: o.currency, total: o.total.toString(), totalText: inr(o.total), paid: paidOf(o).toString(),
+  buyerName: o.buyer.name, company: o.buyer.company, summary: o.summary, needsAction: o.requests.some((r) => r.status === "reported"), references: o.requests.map((r) => r.reference), createdAt: o.createdAt, updatedAt: o.createdAt,
+});
+
+function orderDetail(o: FixtureOrder, requests: FixtureRequest[] = o.requests, status = o.status) {
+  const paid = paidOf(o, requests);
+  return {
+    id: o.id, publicId: o.publicId, quoteId: o.quoteId, negotiationId: o.negotiationId, productId: o.productId, status, currency: o.currency,
+    total: o.total.toString(), totalText: inr(o.total), paid: paid.toString(), paidText: inr(paid), usdcTotal: o.usdcTotal.toString(), rate: SANDBOX_RATE_JSON(),
+    summary: o.summary, buyer: o.buyer, payPage: `${ORIGIN}/pay/${o.publicId}`, canRequestBalance: false, balanceDue: "0",
+    requests: requests.map((r) => ({ id: r.id, seq: r.seq, kind: r.kind, currency: o.currency, amount: r.amount.toString(), amountText: inr(r.amount), reference: r.reference, status: r.status, buyerReference: r.buyerReference, paidVia: r.paidVia, gateway: null, confirmedBy: r.confirmedBy, paidAt: r.paidAt, createdAt: r.createdAt })),
+    audit: [
+      { id: "pev_sandbox_1", at: AT("16"), actor: "buyer", actorRef: null, event: "order_created", requestId: o.requests[0]!.id, data: { currency: o.currency, total: o.total.toString(), amount: o.requests[0]!.amount.toString(), kind: "advance" } },
+      { id: "pev_sandbox_2", at: AT("16"), actor: "seller", actorRef: "usr_sandbox", event: "payment_confirmed", requestId: o.requests[0]!.id, data: { via: "upi", amount: o.requests[0]!.amount.toString() } },
+      { id: "pev_sandbox_3", at: AT("18"), actor: "seller", actorRef: "usr_sandbox", event: "balance_requested", requestId: o.requests[1]!.id, data: { amount: o.requests[1]!.amount.toString() } },
+      { id: "pev_sandbox_4", at: AT("18"), actor: "buyer", actorRef: null, event: "payment_reported", requestId: o.requests[1]!.id, data: { refLast4: "0002" } },
+    ],
+    createdAt: o.createdAt, updatedAt: o.createdAt,
+    labels: { data: "sandbox (demo data, nothing is stored)", network: "testnet" },
+  };
+}
+
 /* ---------------------------------------------------------------- handlers */
 
 const product = (id: string) => {
   const p = PRODUCTS.find((x) => x.id === id);
   if (!p) throw new HttpError(404, "product not found");
   return p;
+};
+const order = (id: string) => {
+  const o = ORDERS.find((x) => x.id === id);
+  if (!o) throw new HttpError(404, "order not found");
+  return o;
 };
 const deal = (id: string) => {
   const d = DEALS.find((x) => x.id === id);
@@ -162,6 +216,16 @@ export type SandboxRequest = { params: Record<string, string>; body: unknown };
 export const SANDBOX_HANDLERS: Record<string, (req: SandboxRequest) => unknown> = {
   "GET /v1/seller/me": () => ({ orgId: ORG.id, key: { id: "key_sandbox", name: "Public sandbox key", env: "test", scopes: [...SANDBOX_READ_SCOPES] }, network: "testnet", sandbox: { seller: ORG.name, dryRunScopes: [...SANDBOX_DRY_RUN_SCOPES], note: "Demo data. Reads return fixed demo records; writes are dry runs that store nothing." } }),
   "GET /v1/seller/products": () => ({ products: PRODUCTS.map((p) => productOut(p)) }),
+  "POST /v1/seller/products": ({ body }) => {
+    const n = parseNewProduct(body, SANDBOX_RATE);
+    const slug = n.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "product";
+    const p: FixtureProduct = { id: "prd_dry_run", slug, name: n.name, active: true, unitLabel: n.unitLabel, maxUnitsPerDeal: BigInt(n.maxUnitsPerDeal), tiers: n.tiers.map((t) => ({ id: t.id, name: t.name, includedUnits: BigInt(t.includedUnits), unitPrice: { num: BigInt(t.unitPrice.num), den: BigInt(t.unitPrice.den) }, ...(t.unitPriceInr ? { unitPriceInr: t.unitPriceInr } : {}), includes: t.includes })) };
+    return dryRun(201, productOut(p), [
+      `Add ${n.name} (${n.billableUnit}) to the seller's products, listed in the market, delivered by the seller within ${n.termDays} days.`,
+      `Price it ${p.tiers.map((t) => `${t.name} from ${t.includedUnits} at ${t.unitPriceInr ? `${formatInr(toPaise(t.unitPriceInr))} (${formatUnitPrice(t.unitPrice.num, t.unitPrice.den)} at ₹${SANDBOX_RATE.perUsd}/$)` : formatUnitPrice(t.unitPrice.num, t.unitPrice.den)} per ${n.unitLabel}`).join("; ")}.`,
+      `Let the seller's agent discount at most ${n.maxDiscountBps / 100}% below list${n.floor.usd || n.floor.inr ? ", never below the floor" : ""}.`,
+    ]);
+  },
   "PATCH /v1/seller/products/:id/tiers": ({ params, body }) => {
     const p = product(params.id!);
     const tiers = parseTiers({ tiers: p.tiers.map((t) => ({ id: t.id })), maxUnitsPerDeal: p.maxUnitsPerDeal.toString() }, (body ?? {}) as { tiers?: unknown }, SANDBOX_RATE);
@@ -217,6 +281,23 @@ export const SANDBOX_HANDLERS: Record<string, (req: SandboxRequest) => unknown> 
   },
   "GET /v1/seller/usage": () => usage(),
   "GET /v1/seller/payments": () => payments(),
+  "GET /v1/seller/quotes": () => ({ quotes: QUOTES }),
+  "GET /v1/seller/orders": () => ({ orders: ORDERS.map(orderSummary) }),
+  "GET /v1/seller/orders/:id": ({ params }) => orderDetail(order(params.id!)),
+  "POST /v1/seller/orders/:id/payments/:requestId/confirm": ({ params, body }) => {
+    const b = parseConfirmBody(body);
+    const o = order(params.id!);
+    const r = o.requests.find((x) => x.id === params.requestId);
+    if (!r) throw new HttpError(404, "payment request not found");
+    if (r.status === "paid") return dryRun(200, orderDetail(o), [`${r.reference} is already confirmed, so the API returns the order as it is and records nothing.`]);
+    const requests = o.requests.map((x) => (x.id === r.id ? { ...x, status: "paid", paidVia: b.via, confirmedBy: "api:key_sandbox", paidAt: new Date().toISOString() } : x));
+    const status = paidOf(o, requests) >= o.total ? "paid" : "part_paid";
+    return dryRun(200, orderDetail(o, requests, status), [
+      `Mark ${r.reference} (${inr(r.amount)}, ${r.kind}) as received by ${b.via}${b.note ? ` with the note "${b.note}"` : ""}, confirmed by this API key, in the order's audit trail.`,
+      status === "paid" ? `The order is then paid in full (${inr(o.total)}).` : `The order stays part paid.`,
+      "Send payment_confirmed to the seller's webhook and alerts. No money moves: the buyer paid the seller directly.",
+    ]);
+  },
 };
 
 function receipt(d: FixtureDeal, requestId: string, units: number, note: string, cumulativeUnits: bigint, proofUrl: string | undefined, at: string) {

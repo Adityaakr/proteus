@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { AlertCircle, ArrowRight } from "lucide-react";
 import { ActionButton, Money, StatusTag, shortHex } from "../kit";
+import { PayoutNotice } from "../parts/PayoutNotice";
 import { useDashboard } from "../api";
 import { QueryView } from "../parts/QueryView";
 import { PageHeader } from "../parts/PageHeader";
@@ -24,6 +25,7 @@ export default function Overview() {
   return (
     <div className={s.page}>
       <PageHeader description="Revenue, margin and funds held, plus anything your agent routed to you." actions={<ActionButton to="/app/sell/products" variant="secondary">Products &amp; pricing</ActionButton>} />
+      <PayoutNotice />
       <QueryView q={q} label="overview">
         {(o) => (
           <>
@@ -111,7 +113,7 @@ export default function Overview() {
                 </ul>
               )}
             </section>
-            <p className={d.fine}>Figures are USDC on {ARC_NETWORK_NAMES[defaultNetwork()]} from your own deals table and the chain reconciler. Nothing here is estimated.</p>
+            <p className={d.fine}>Figures are USDC on {ARC_NETWORK_NAMES[defaultNetwork()]} from your own deals table and the chain reconciler. Nothing here is estimated. Orders paid to you directly, in rupees or from abroad, are under <Link to="/app/sell/orders">Orders</Link>.</p>
           </>
         )}
       </QueryView>

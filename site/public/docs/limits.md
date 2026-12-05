@@ -63,7 +63,13 @@ For anyone relying on Proteus. These are the gaps we know about today, stated pl
 - **Calendar booking is off.** Google Calendar booking is built but not switched on; bookings arrive as requests for the business to confirm.
 - **Voice depends on the browser.** Speech uses the browser's engine: Chrome, Edge and Safari work; browsers that block it (Brave, Arc) fall back to typing.
 - **WhatsApp is in testing.** The channel is deployed and a number is connected, but no real customer conversation has happened yet.
-- **Email sign-in is testnet only.** On Arc mainnet, sellers and buyers sign in with a browser wallet. Email sign-in with a Circle wallet runs on Arc testnet and waits for Circle production access on mainnet.
+- **Email accounts are not merged.** Email sign-in now uses a one-time code from Privy. An account made earlier with Circle email sign-in is a separate account, and Proteus does not merge accounts by email. Accounts that signed in with a browser wallet keep signing in with it.
+
+<a id="limits-payments"></a>
+
+### Payments
+
+- **Rupee payments are confirmed by the seller.** A UPI payment to the seller's own UPI ID is marked paid when the seller confirms it (the buyer's reported reference only flags it); only the seller's own Razorpay or Cashfree account confirms by itself, through its signed webhook. Refunds and disputes for rupee orders are between buyer and seller.
 
 <a id="limits-ratings"></a>
 

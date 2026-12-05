@@ -319,6 +319,8 @@ export interface Quote {
   seller?: { slug: string; display: CurrencyCode };
   approval?: { id: string; status: "pending" | "approved" | "declined"; reason: string; decidedAt?: IsoTime };
   network?: NetworkLabel;
+  /** How the buyer can pay: USDC escrow, and rupees or an overseas payment straight to the seller when it takes them. */
+  payments?: QuotePayments;
 }
 
 export type DealStatus = "awaiting_funding" | "funding_pending" | "funded" | "active" | "closed" | "disputed";
@@ -620,6 +622,10 @@ export interface MeOrg {
   label: SellerLabel;
   role: "owner";
   brand?: SellerBrand;
+  /** How the seller takes payment (rupees, international, USDC). */
+  payments?: OrgPayments;
+  /** The USDC payout wallet, once the owner has one. */
+  payee?: Address | null;
 }
 
 export type AccountMode = "buy" | "sell";
@@ -879,3 +885,172 @@ export interface InboxItem { requestId: string; at: string; via: "customer" | "y
 export interface TalkPage { business: string | null; service: string; greeting: string; starters: string[]; hours: string | null; voice: boolean }
 
 export interface BuyerNotify { email: string | null; telegramChatId: string | null; webhookUrl: string | null; channels: { email: boolean; telegram: boolean; webhook: boolean }; telegramBot: string | null }
+
+/* ---------------------------------------------------------------- paying the seller directly */
+
+/** Where a business sells: IN takes rupees and USDC by default, GLOBAL takes USDC. Either can take both. */
+export type PaymentRegion = "IN" | "GLOBAL";
+export type GatewayProvider = "razorpay" | "cashfree";
+export type IntlProvider = "razorpay" | "cashfree" | "paypal" | "skydo" | "wise" | "bank" | "other";
+
+/** How a seller takes payment. Money goes to the seller's own UPI ID, gateway or account: Proteus never holds it. */
+export interface OrgPayments {
+  region: PaymentRegion;
+  inr: { enabled: boolean; upiVpa?: string; upiName?: string; advancePct?: number };
+  usdc: { enabled: boolean };
+  international: { enabled: boolean; provider?: IntlProvider; url?: string; instructions?: string };
+}
+
+/** Which of the seller's methods a buyer can actually use right now. */
+export interface AcceptedMethods {
+  inr: boolean;
+  upi: boolean;
+  gateways: GatewayProvider[];
+  usdc: boolean;
+  /** Why USDC is not available, for the buyer. */
+  usdcReason: string | null;
+  international: boolean;
+}
+
+export interface GatewayConnection {
+  provider: GatewayProvider;
+  mode: "test" | "live";
+  keyId: string;
+  /** Paste this into the gateway's webhook settings so paid links confirm on their own. */
+  webhookUrl: string;
+  webhookSecretSet: boolean;
+  connectedAt: IsoTime;
+}
+
+export interface PaymentSettings {
+  payments: OrgPayments;
+  /** False for a seller from before payment methods existed (USDC only until it saves). */
+  configured: boolean;
+  accepted: AcceptedMethods;
+  gateways: GatewayConnection[];
+  payee: Address | null;
+  escrow: boolean;
+  network: NetworkLabel;
+  /** Which gateway keys this deployment takes: test keys on testnet, live keys on mainnet. */
+  gatewayMode: "test" | "live";
+}
+
+export interface PaymentSettingsPatch {
+  region?: PaymentRegion;
+  inr?: { enabled?: boolean; upiVpa?: string; upiName?: string; advancePct?: number };
+  usdc?: { enabled?: boolean };
+  international?: { enabled?: boolean; provider?: IntlProvider | ""; url?: string; instructions?: string };
+}
+
+/** On a quote: how the buyer can pay this offer. */
+export interface QuotePayments {
+  methods: AcceptedMethods;
+  region: PaymentRegion;
+  /** The direct-payment order already made for this offer, if any. */
+  order: { id: string; currency: "INR" | "USD"; status: DirectOrderStatus } | null;
+  /** Site path of the page where the buyer chooses how to pay. */
+  checkoutPath: string;
+}
+
+export type DirectOrderStatus = "awaiting_payment" | "part_paid" | "paid" | "cancelled";
+export type PayRequestStatus = "open" | "reported" | "paid" | "cancelled";
+export type PaidVia = "upi" | "bank" | "cash" | "card" | "international" | "other";
+
+export interface OrderSummary { product: string; tier: string; units: string; unitLabel: string }
+export interface BuyerDetails { name: string; email?: string; phone?: string; company?: string }
+
+/** The buyer's pay page (public by its unguessable id; never shows the buyer's contact details). */
+export interface BuyerOrder {
+  id: string;
+  quoteId: string;
+  status: DirectOrderStatus;
+  currency: "INR" | "USD";
+  total: string;
+  totalText: string;
+  paid: string;
+  paidText: string;
+  due: string;
+  seller: { name: string; slug: string; logoUrl: string | null };
+  summary: OrderSummary;
+  createdAt: IsoTime;
+  requests: {
+    id: string;
+    seq: number;
+    kind: "full" | "advance" | "balance";
+    amount: string;
+    amountText: string;
+    /** Prefilled in the UPI app and on the seller's statement. */
+    reference: string;
+    status: PayRequestStatus;
+    paidVia: string | null;
+    paidAt: IsoTime | null;
+    upi: { link: string; vpa: string; name: string } | null;
+    gateways: GatewayProvider[];
+    checkoutUrl: string | null;
+    /** The seller's reason when it could not find the payment the buyer reported. */
+    rejection: string | null;
+  }[];
+  international: { provider: IntlProvider | null; url: string | null; instructions: string | null } | null;
+  timeline: { event: string; at: IsoTime; requestId: string | null; text: string }[];
+  note: string;
+}
+
+export interface SellerOrderRow {
+  id: string;
+  publicId: string;
+  quoteId: string;
+  status: DirectOrderStatus;
+  currency: "INR" | "USD";
+  total: string;
+  totalText: string;
+  paid: string;
+  buyerName: string;
+  company: string | null;
+  summary: OrderSummary;
+  /** A buyer reported paying and the seller has not confirmed or rejected it yet. */
+  needsAction: boolean;
+  references: string[];
+  createdAt: IsoTime;
+  updatedAt: IsoTime;
+}
+
+export interface SellerOrder {
+  id: string;
+  publicId: string;
+  quoteId: string;
+  negotiationId: string;
+  productId: string;
+  status: DirectOrderStatus;
+  currency: "INR" | "USD";
+  total: string;
+  totalText: string;
+  paid: string;
+  paidText: string;
+  usdcTotal: string;
+  rate: unknown;
+  summary: OrderSummary;
+  buyer: BuyerDetails;
+  payPage: string;
+  canRequestBalance: boolean;
+  balanceDue: string;
+  requests: {
+    id: string;
+    seq: number;
+    kind: "full" | "advance" | "balance";
+    currency: "INR" | "USD";
+    amount: string;
+    amountText: string;
+    reference: string;
+    status: PayRequestStatus;
+    /** What the buyer says its bank or UPI app showed (the UTR). */
+    buyerReference: string | null;
+    paidVia: string | null;
+    gateway: { provider: string; linkId: string | null; paymentId: string | null } | null;
+    confirmedBy: string | null;
+    paidAt: IsoTime | null;
+    createdAt: IsoTime;
+  }[];
+  audit: { id: string; at: IsoTime; actor: string; actorRef: string | null; event: string; requestId: string | null; data: Record<string, unknown> | null }[];
+  createdAt: IsoTime;
+  updatedAt: IsoTime;
+}

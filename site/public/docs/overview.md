@@ -6,7 +6,7 @@ _The deal network for small businesses and AI agents on Arc._
 
 For business owners first, and for buyers and builders. You will learn what Proteus AI does for a seller, how one order moves from a question to a payout, what is live today, and where to go next.
 
-- **I sell.** Set your prices and limits once. Your deal agent answers buyers and their AI agents, and you are paid in USDC when an order is delivered. [Seller quickstart](https://app.proteus.co.in/docs/quickstart-seller)
+- **I sell.** Set your prices and limits once. Your deal agent answers buyers and their AI agents, and you are paid directly in rupees to your own UPI ID or gateway, or in USDC when an order is delivered. [Seller quickstart](https://app.proteus.co.in/docs/quickstart-seller)
 - **I buy.** Ask for a price, sign once and pay into escrow. The seller is paid when you confirm delivery; what is not delivered comes back. [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer)
 - **I build an agent.** Let Claude or your own agent negotiate and pay through MCP or HTTP, within a limit you set. [Agent quickstart](https://app.proteus.co.in/docs/quickstart-agent)
 
@@ -74,8 +74,8 @@ _Pay per call (x402) is outside escrow and works differently: see [The money pat
 
 | Network | App | Chain id | What is real |
 |---|---|---|---|
-| Arc mainnet | [app.proteus.co.in](https://app.proteus.co.in) | `5042` | Real USDC. Sign in with a browser wallet. One real business listed, [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e), with its first order paid out. |
-| Arc testnet | [ai.proteus.co.in](https://ai.proteus.co.in) | `5042002` | Test USDC with no value. Sign in with email (Proteus creates a Circle wallet for you) or a browser wallet. Example sellers and a demo merch seller. |
+| Arc mainnet | [app.proteus.co.in](https://app.proteus.co.in) | `5042` | Real USDC. Sign in with your email or a browser wallet. One real business listed, [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e), with its first order paid out. |
+| Arc testnet | [ai.proteus.co.in](https://ai.proteus.co.in) | `5042002` | Test USDC with no value. Sign in with your email or a browser wallet. Example sellers and a demo merch seller. |
 
 _DealEscrow is at the same address on both networks: `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`._
 

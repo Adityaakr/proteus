@@ -43,7 +43,7 @@ const lower = (a: string) => a.toLowerCase();
 export async function sellerWalletSets(orgId: string): Promise<{ own: Address[]; team: Address[] }> {
   const [org] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, orgId));
   if (!org) return { own: [], team: [] };
-  const own = new Set<string>([org.payeeAddress, org.sellerSignerAddress, org.ownerAddress ?? ""].filter(Boolean).map(lower));
+  const own = new Set<string>([org.payeeAddress ?? "", org.sellerSignerAddress, org.ownerAddress ?? ""].filter(Boolean).map(lower));
   for (const s of await db.select({ address: schema.orgSigners.address }).from(schema.orgSigners).where(eq(schema.orgSigners.orgId, orgId))) own.add(lower(s.address));
   const team = new Set<string>();
   const members = await db.select({ userId: schema.memberships.userId }).from(schema.memberships).where(eq(schema.memberships.orgId, orgId));

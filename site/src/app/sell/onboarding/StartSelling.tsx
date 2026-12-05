@@ -12,6 +12,7 @@ import { Preview } from "./Preview";
 import { PrivateTermsFields } from "./PrivateTermsFields";
 import { EMPTY, EXAMPLE, newRequestRow, newTier, requestKey, toBody, toBrand, validate, type FormState, type RequestRow, type TierRow } from "./form";
 import { BrandFields } from "../BrandFields";
+import { RegionField } from "../RegionField";
 import s from "../sell.module.css";
 
 const CAPABILITY_SUGGESTIONS = ["Order status", "Delivery questions", "Returns", "Human handoff", "Refund status"];
@@ -51,7 +52,7 @@ export default function StartSelling({ org }: { org?: MeOrg }) {
       return;
     }
     publish.mutate(
-      { hasOrg, businessName: f.businessName, brand: hasOrg ? undefined : toBrand(f), body: toBody(f) },
+      { hasOrg, businessName: f.businessName, brand: hasOrg ? undefined : toBrand(f), region: hasOrg ? undefined : f.region, upiVpa: f.upiVpa, body: toBody(f) },
       { onSuccess: (p) => nav(sellPath("products", p.id)) },
     );
   };
@@ -80,12 +81,16 @@ export default function StartSelling({ org }: { org?: MeOrg }) {
           <Card title="Business">
             {hasOrg ? (
               <p className="body3">
-                Publishing as <span className={s.strong}>{org!.name}</span>. Your seller org and signer already exist.
+                Publishing as <span className={s.strong}>{org!.name}</span>. Your seller account already exists.
               </p>
             ) : (
               <div className={s.fields}>
                 <Field label="Business name" placeholder="Northwind Commerce" hint="Shown to buyers on your market page." autoComplete="organization" {...input("businessName")} />
                 <BrandFields name={f.businessName} value={f.brand} onChange={(b) => set("brand", b)} errors={{ tagline: err("brand.tagline"), website: err("brand.website") }} />
+                <RegionField value={f.region} onChange={(r) => set("region", r)} />
+                {f.region === "IN" && (
+                  <Field label="Your UPI ID (optional)" placeholder="yourshop@okhdfcbank" hint="Buyers pay rupees straight to this ID. Skip it to add it later in Seller settings; USDC works either way." autoComplete="off" {...input("upiVpa")} />
+                )}
               </div>
             )}
           </Card>
@@ -245,7 +250,7 @@ export default function StartSelling({ org }: { org?: MeOrg }) {
               Publish product
             </ActionButton>
             <p className={s.hint}>
-              {hasOrg ? "Publishing adds the product with cost v1 and policy v1." : "Publishing creates your seller org and its signer, then publishes the product with cost v1 and policy v1."} You can change pricing and policy later.
+              {hasOrg ? "Publishing adds the product with cost v1 and policy v1." : "Publishing creates your seller account (no wallet needed), then publishes the product with cost v1 and policy v1. Your Overview then shows anything left before buyers can pay you."} You can change pricing and policy later.
             </p>
           </div>
         </div>

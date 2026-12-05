@@ -75,9 +75,103 @@ const me = await fetch(`${base}/me`, { headers }).then((r) => r.json());
 console.log(me.key.scopes); // ["deals:read", …]
 ```
 
-#### 2. Read your deals
+#### 2. Add a product
 
-Needs `deals:read`. Amounts are micro-USDC strings: `6600000` is $6.60.
+Needs `products:write`. Push a product from your own system, priced in rupees (`unitPriceInr`, at your exchange rate) or dollars (`unitPriceUsd`). Your deal agent starts selling it at once; tune its rules later in the dashboard.
+
+```bash
+curl -X POST https://ai.proteus.co.in/api/v1/seller/products \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Custom oversized tee",
+    "unitLabel": "tee",
+    "description": "One printed oversized tee, delivered in India",
+    "tiers": [
+      {
+        "name": "Single",
+        "includedUnits": "1",
+        "unitPriceInr": "1050"
+      },
+      {
+        "name": "Bulk",
+        "includedUnits": "50",
+        "unitPriceInr": "900"
+      }
+    ],
+    "maxUnitsPerDeal": "500",
+    "termDays": 14
+  }'
+```
+
+```ts
+const product = await fetch(`${base}/products`, {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "Custom oversized tee",
+    unitLabel: "tee",
+    description: "One printed oversized tee, delivered in India",
+    tiers: [
+      {
+        name: "Single",
+        includedUnits: "1",
+        unitPriceInr: "1050"
+      },
+      {
+        name: "Bulk",
+        includedUnits: "50",
+        unitPriceInr: "900"
+      }
+    ],
+    maxUnitsPerDeal: "500",
+    termDays: 14
+  }),
+}).then((r) => r.json());
+```
+
+#### 3. Read orders
+
+Needs `orders:read`. Orders buyers pay you directly, in rupees (UPI or your own Razorpay or Cashfree) or from abroad. Amounts are paise for INR and cents for USD: `4500000` is ₹45,000. `needsAction` means a buyer reported paying.
+
+```bash
+curl https://ai.proteus.co.in/api/v1/seller/orders \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY"
+```
+
+```ts
+const { orders } = await fetch(`${base}/orders`, { headers }).then((r) => r.json());
+for (const o of orders) console.log(o.publicId, o.status, o.totalText, o.needsAction);
+```
+
+#### 4. Confirm a payment
+
+Needs `orders:write`. Once the money is in your account (your bank or UPI app shows the reference), mark it received. Gateway payments confirm on their own. Confirming twice changes nothing.
+
+```bash
+curl -X POST https://ai.proteus.co.in/api/v1/seller/orders/ORDER_ID/payments/REQUEST_ID/confirm \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "via": "upi",
+    "note": "Seen in the bank app"
+  }'
+```
+
+```ts
+const order = await fetch(`${base}/orders/${orderId}/payments/${requestId}/confirm`, {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    via: "upi",
+    note: "Seen in the bank app"
+  }),
+}).then((r) => r.json());
+```
+
+#### 5. Read your USDC deals
+
+Needs `deals:read`. Deals buyers prepay in USDC escrow. Amounts are micro-USDC strings: `6600000` is $6.60.
 
 ```bash
 curl https://ai.proteus.co.in/api/v1/seller/deals \
@@ -89,9 +183,9 @@ const { deals } = await fetch(`${base}/deals`, { headers }).then((r) => r.json()
 for (const d of deals) console.log(d.publicId, d.status, d.settled, d.remaining);
 ```
 
-#### 3. Report a delivery
+#### 6. Report a delivery
 
-Needs `deliveries:write`. Records delivered units as a signed receipt the buyer then countersigns. The same `requestId` never records twice, so retries are safe.
+Needs `deliveries:write`. Records delivered units on a USDC deal as a signed receipt the buyer then countersigns. The same `requestId` never records twice, so retries are safe.
 
 ```bash
 curl -X POST https://ai.proteus.co.in/api/v1/seller/deals/DEAL_ID/deliveries \
@@ -118,51 +212,6 @@ const receipt = await fetch(`${base}/deals/${dealId}/deliveries`, {
 }).then((r) => r.json());
 ```
 
-#### 4. Update prices
-
-Needs `products:write`. Replaces the public tiers buyers see; deals already signed keep their prices.
-
-```bash
-curl -X PATCH https://ai.proteus.co.in/api/v1/seller/products/PRODUCT_ID/tiers \
-  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "tiers": [
-      {
-        "name": "Starter",
-        "includedUnits": "1",
-        "unitPriceUsd": "6.60"
-      },
-      {
-        "name": "Bulk",
-        "includedUnits": "100",
-        "unitPriceUsd": "6.50"
-      }
-    ]
-  }'
-```
-
-```ts
-const product = await fetch(`${base}/products/${productId}/tiers`, {
-  method: "PATCH",
-  headers: { ...headers, "Content-Type": "application/json" },
-  body: JSON.stringify({
-    tiers: [
-      {
-        name: "Starter",
-        includedUnits: "1",
-        unitPriceUsd: "6.60"
-      },
-      {
-        name: "Bulk",
-        includedUnits: "100",
-        unitPriceUsd: "6.50"
-      }
-    ]
-  }),
-}).then((r) => r.json());
-```
-
 <a id="seller-api-key"></a>
 
 ### API keys
@@ -182,8 +231,11 @@ const product = await fetch(`${base}/products/${productId}/tiers`, {
 | `deals:read` | Read deals | List deals and read one deal's terms, balances and status. |
 | `usage:read` | Read usage | Metered requests, delivered units and receipts. |
 | `payments:read` | Read payments | Funded, settled, refunded and held totals. |
-| `products:write` | Write products and prices | Change public price tiers and list or unlist a product. |
+| `products:write` | Write products and prices | Add products, change public price tiers and list or unlist a product. |
 | `deliveries:write` | Write delivery reports | Record delivered units with proof and post order updates. |
+| `quotes:read` | Read quotes | List the offers your agent quoted to buyers, with their status. |
+| `orders:read` | Read orders | List orders paid to you directly (rupees or abroad) with each payment and its audit trail. |
+| `orders:write` | Confirm payments | Mark a direct payment as received once it reached your account. |
 
 `GET /me` and `GET /products` work with any valid key. Every other endpoint needs the permission listed in the [reference](https://app.proteus.co.in/docs/seller-api-reference); without it the answer is 403 and `details.required` names the missing permission. A key's permissions are fixed: to add one, create a new key.
 

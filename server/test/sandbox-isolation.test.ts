@@ -43,6 +43,8 @@ const VALID: Record<string, unknown> = {
   "PATCH /v1/seller/products/:id/listing": { active: false },
   "POST /v1/seller/deals/:id/deliveries": { requestId: "order-2001-batch-2", units: 1, note: "One tee shipped" },
   "POST /v1/seller/deals/:id/order-updates": { status: "shipped", note: "On its way" },
+  "POST /v1/seller/products": { name: "Event tote", unitLabel: "tote", description: "One printed canvas tote", tiers: [{ name: "Single", includedUnits: "1", unitPriceInr: "450" }] },
+  "POST /v1/seller/orders/:id/payments/:requestId/confirm": { via: "upi" },
 };
 
 describe("seller API sandbox isolation", () => {
@@ -53,8 +55,8 @@ describe("seller API sandbox isolation", () => {
     const keys = Object.keys(SANDBOX_HANDLERS);
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) {
-      const idOf = key.includes("/products/") ? SANDBOX_IDS.product : SANDBOX_IDS.deal;
-      const params: Record<string, string> = key.includes(":id") ? { id: idOf } : {};
+      const idOf = key.includes("/products/") ? SANDBOX_IDS.product : key.includes("/orders/") ? SANDBOX_IDS.order : SANDBOX_IDS.deal;
+      const params: Record<string, string> = { ...(key.includes(":id") ? { id: idOf } : {}), ...(key.includes(":requestId") ? { requestId: SANDBOX_IDS.orderRequest } : {}) };
       if (key.startsWith("GET ")) {
         expect(run(key, params, undefined).ok, key).toBeDefined();
         if (key.includes(":id")) expect(run(key, { id: "nope" }, undefined)).toEqual({ status: 404 });
@@ -64,7 +66,7 @@ describe("seller API sandbox isolation", () => {
       expect(run(key, params, VALID[key]).ok, key).toMatchObject({ dryRun: true, persisted: false });
       expect(run(key, params, {}).status, `${key} with an empty body`).toBe(400);
       expect(run(key, params, "not an object").status, `${key} with a bad body`).toBe(400);
-      expect(run(key, { id: "nope" }, VALID[key]).status, `${key} on an unknown id`).toBe(404);
+      if (key.includes(":id")) expect(run(key, { ...params, id: "nope" }, VALID[key]).status, `${key} on an unknown id`).toBe(404);
     }
 
     const replay = run("POST /v1/seller/deals/:id/deliveries", { id: SANDBOX_IDS.deal }, { requestId: "order-2001-batch-1", units: 2, note: "First two tees shipped" });

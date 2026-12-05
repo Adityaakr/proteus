@@ -48,7 +48,7 @@ export default function Welcome() {
             <span className={s.optIcon}><Briefcase size={20} strokeWidth={1.8} /></span>
             <span className={s.optBody}>
               <span className={s.optTitle}>Sell a service</span>
-              <span className={s.optText}>Publish what you sell with its tiers, costs and margin floor. Your agent negotiates within those rules and payouts settle to your wallet.</span>
+              <span className={s.optText}>Publish what you sell with its tiers, costs and margin floor. Your agent negotiates within those rules, and buyers pay you directly: rupees to your UPI ID, or USDC if you want it.</span>
             </span>
             <ArrowRight size={18} strokeWidth={2} aria-hidden className={s.optArrow} />
           </button>

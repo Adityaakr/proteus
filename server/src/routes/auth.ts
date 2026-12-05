@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { Context, Next } from "hono";
-import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { db, schema } from "../db";
 import { env, features } from "../env";
 import { HttpError } from "../lib/http";
@@ -39,10 +39,33 @@ async function gate(c: Context, userId: string, granted: boolean): Promise<boole
   throw new HttpError(403, "An invite code is required to use Proteus AI.", { code: "invite_required" });
 }
 
-export async function verifyPrivyToken(token: string): Promise<{ did: string }> {
-  const { payload } = await jwtVerify(token, jwks, { issuer: "privy.io", audience: env.PRIVY_APP_ID });
+export async function verifyPrivyToken(token: string, keys: JWTVerifyGetKey = jwks): Promise<{ did: string }> {
+  const { payload } = await jwtVerify(token, keys, { issuer: "privy.io", audience: env.PRIVY_APP_ID });
   if (!payload.sub) throw new HttpError(401, "token has no subject");
   return { did: payload.sub };
+}
+
+/**
+ * The verified email of a Privy user, from its identity token (signed with the same app key as the access token; turn
+ * identity tokens on in the Privy dashboard). `linked_accounts` lists the user's sign-in methods; only an email account
+ * Privy verified counts. Undefined when the user signed in another way. Throws when the token is for someone else.
+ */
+export async function privyIdentityEmail(identityToken: string, did: string, keys: JWTVerifyGetKey = jwks): Promise<string | undefined> {
+  const { payload } = await jwtVerify(identityToken, keys, { issuer: "privy.io", audience: env.PRIVY_APP_ID });
+  if (payload.sub !== did) throw new HttpError(401, "the identity token belongs to another account");
+  const raw = payload.linked_accounts;
+  let list: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!Array.isArray(list)) return undefined;
+  const email = list.find((a): a is { address: string } => Boolean(a) && typeof a === "object" && (a as { type?: unknown }).type === "email" && typeof (a as { address?: unknown }).address === "string");
+  const address = email?.address.trim().toLowerCase();
+  return address && /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(address) ? address : undefined;
 }
 
 async function upsertUser(did: string, email?: string) {

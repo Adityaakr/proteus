@@ -4,7 +4,7 @@
  * against SELLER_API_REFERENCE so the docs never drift from the routes).
  */
 
-export type ScopeId = "deals:read" | "usage:read" | "payments:read" | "products:write" | "deliveries:write";
+export type ScopeId = "deals:read" | "usage:read" | "payments:read" | "products:write" | "deliveries:write" | "quotes:read" | "orders:read" | "orders:write";
 
 export interface ApiRoute {
   method: "GET" | "POST" | "PATCH";
@@ -18,6 +18,7 @@ export interface ApiRoute {
 export const SELLER_API_REFERENCE: ApiRoute[] = [
   { method: "GET", path: "/v1/seller/me", scope: null, summary: "The key's seller, name, environment and permissions" },
   { method: "GET", path: "/v1/seller/products", scope: null, summary: "Your products with public tiers, endpoint and docs links" },
+  { method: "POST", path: "/v1/seller/products", scope: "products:write", summary: "Add a product you deliver yourself, priced in USD or INR" },
   { method: "PATCH", path: "/v1/seller/products/:id/tiers", scope: "products:write", summary: "Replace a product's public price tiers (in USD or INR)" },
   { method: "PATCH", path: "/v1/seller/products/:id/floor", scope: "products:write", summary: "Set the lowest price per unit, in USD and/or INR" },
   { method: "PATCH", path: "/v1/seller/products/:id/listing", scope: "products:write", summary: "List or unlist a product in the market" },
@@ -27,6 +28,10 @@ export const SELLER_API_REFERENCE: ApiRoute[] = [
   { method: "POST", path: "/v1/seller/deals/:id/order-updates", scope: "deliveries:write", summary: "Post an order status update the buyer sees" },
   { method: "GET", path: "/v1/seller/usage", scope: "usage:read", summary: "Metered requests and delivery totals" },
   { method: "GET", path: "/v1/seller/payments", scope: "payments:read", summary: "Funded, settled, refunded and held totals" },
+  { method: "GET", path: "/v1/seller/quotes", scope: "quotes:read", summary: "Offers your agent quoted to buyers, newest first" },
+  { method: "GET", path: "/v1/seller/orders", scope: "orders:read", summary: "Orders paid to you directly (rupees or from abroad), newest first" },
+  { method: "GET", path: "/v1/seller/orders/:id", scope: "orders:read", summary: "One order: buyer, each payment request and the audit trail" },
+  { method: "POST", path: "/v1/seller/orders/:id/payments/:requestId/confirm", scope: "orders:write", summary: "Mark a direct payment as received" },
 ];
 
 /** Section ids, in page order. Seller settings keeps brand, payout and alerts; the technical cards moved to Developers. */
@@ -61,8 +66,8 @@ export const SANDBOX = {
   key: "psk_sandbox_demo_seller_testnet_read_only",
   path: "/api/v1/sandbox/seller",
   baseUrl: "https://ai.proteus.co.in/api/v1/sandbox/seller",
-  readScopes: ["deals:read", "usage:read", "payments:read"],
-  ids: { product: "prd_sandbox_tees", deal: "deal_sandbox_active", settledDeal: "deal_sandbox_settled", closedDeal: "deal_sandbox_closed" },
+  readScopes: ["deals:read", "usage:read", "payments:read", "quotes:read", "orders:read"],
+  ids: { product: "prd_sandbox_tees", deal: "deal_sandbox_active", settledDeal: "deal_sandbox_settled", closedDeal: "deal_sandbox_closed", order: "ord_sandbox_upi", orderRequest: "preq_sandbox_balance" },
 } as const;
 
 /** This deployment's origin in the browser (empty when rendered outside one). */
@@ -106,6 +111,9 @@ export const EXAMPLE_BODIES = {
   listing: { active: false },
   delivery: { requestId: "order-1042-shipped", units: 1, note: "Shipped by courier", proofUrl: "https://track.example/1042" },
   orderUpdate: { status: "shipped", note: "Two boxes by courier", trackingUrl: "https://track.example/1042" },
+  /** A product the seller delivers itself, priced in rupees at its rate (dollars work the same with unitPriceUsd). */
+  product: { name: "Custom oversized tee", unitLabel: "tee", description: "One printed oversized tee, delivered in India", tiers: [{ name: "Single", includedUnits: "1", unitPriceInr: "1050" }, { name: "Bulk", includedUnits: "50", unitPriceInr: "900" }], maxUnitsPerDeal: "500", termDays: 14 },
+  confirm: { via: "upi", note: "Seen in the bank app" },
 } as const;
 
 /** Quickstart steps for the seller API, as curl and TypeScript. `base` is the API base URL, e.g. https://host/api/v1/seller. */
@@ -120,28 +128,44 @@ export function quickstartSnippets(base: string, env: "test" | "live") {
       ts: `const base = "${base}";\nconst headers = { Authorization: \`Bearer \${process.env.${KEY_VAR}}\` };\n\nconst me = await fetch(\`\${base}/me\`, { headers }).then((r) => r.json());\nconsole.log(me.key.scopes); // ["deals:read", …]`,
     },
     {
+      id: "product",
+      title: "2. Add a product",
+      route: "POST /v1/seller/products",
+      body: "Needs `products:write`. Push a product from your own system, priced in rupees (`unitPriceInr`, at your exchange rate) or dollars (`unitPriceUsd`). Your deal agent starts selling it at once; tune its rules later in the dashboard.",
+      bash: curlOf("POST", `${base}/products`, EXAMPLE_BODIES.product),
+      ts: fetchOf("POST", "/products", "product", EXAMPLE_BODIES.product),
+    },
+    {
+      id: "orders",
+      title: "3. Read orders",
+      route: "GET /v1/seller/orders",
+      body: "Needs `orders:read`. Orders buyers pay you directly, in rupees (UPI or your own Razorpay or Cashfree) or from abroad. Amounts are paise for INR and cents for USD: `4500000` is ₹45,000. `needsAction` means a buyer reported paying.",
+      bash: curlOf("GET", `${base}/orders`),
+      ts: `const { orders } = await fetch(\`\${base}/orders\`, { headers }).then((r) => r.json());\nfor (const o of orders) console.log(o.publicId, o.status, o.totalText, o.needsAction);`,
+    },
+    {
+      id: "confirm",
+      title: "4. Confirm a payment",
+      route: "POST /v1/seller/orders/:id/payments/:requestId/confirm",
+      body: "Needs `orders:write`. Once the money is in your account (your bank or UPI app shows the reference), mark it received. Gateway payments confirm on their own. Confirming twice changes nothing.",
+      bash: curlOf("POST", `${base}/orders/ORDER_ID/payments/REQUEST_ID/confirm`, EXAMPLE_BODIES.confirm),
+      ts: fetchOf("POST", "/orders/${orderId}/payments/${requestId}/confirm", "order", EXAMPLE_BODIES.confirm),
+    },
+    {
       id: "deals",
-      title: "2. Read your deals",
+      title: "5. Read your USDC deals",
       route: "GET /v1/seller/deals",
-      body: "Needs `deals:read`. Amounts are micro-USDC strings: `6600000` is $6.60.",
+      body: "Needs `deals:read`. Deals buyers prepay in USDC escrow. Amounts are micro-USDC strings: `6600000` is $6.60.",
       bash: curlOf("GET", `${base}/deals`),
       ts: `const { deals } = await fetch(\`\${base}/deals\`, { headers }).then((r) => r.json());\nfor (const d of deals) console.log(d.publicId, d.status, d.settled, d.remaining);`,
     },
     {
       id: "deliver",
-      title: "3. Report a delivery",
+      title: "6. Report a delivery",
       route: "POST /v1/seller/deals/:id/deliveries",
-      body: "Needs `deliveries:write`. Records delivered units as a signed receipt the buyer then countersigns. The same `requestId` never records twice, so retries are safe.",
+      body: "Needs `deliveries:write`. Records delivered units on a USDC deal as a signed receipt the buyer then countersigns. The same `requestId` never records twice, so retries are safe.",
       bash: curlOf("POST", `${base}/deals/DEAL_ID/deliveries`, EXAMPLE_BODIES.delivery),
       ts: fetchOf("POST", "/deals/${dealId}/deliveries", "receipt", EXAMPLE_BODIES.delivery),
-    },
-    {
-      id: "prices",
-      title: "4. Update prices",
-      route: "PATCH /v1/seller/products/:id/tiers",
-      body: "Needs `products:write`. Replaces the public tiers buyers see; deals already signed keep their prices.",
-      bash: curlOf("PATCH", `${base}/products/PRODUCT_ID/tiers`, EXAMPLE_BODIES.tiers),
-      ts: fetchOf("PATCH", "/products/${productId}/tiers", "product", EXAMPLE_BODIES.tiers),
     },
   ];
 }
@@ -175,8 +199,11 @@ export const SCOPES_REFERENCE: { id: ScopeId; label: string; description: string
   { id: "deals:read", label: "Read deals", description: "List deals and read one deal's terms, balances and status." },
   { id: "usage:read", label: "Read usage", description: "Metered requests, delivered units and receipts." },
   { id: "payments:read", label: "Read payments", description: "Funded, settled, refunded and held totals." },
-  { id: "products:write", label: "Write products and prices", description: "Change public price tiers and list or unlist a product." },
+  { id: "products:write", label: "Write products and prices", description: "Add products, change public price tiers and list or unlist a product." },
   { id: "deliveries:write", label: "Write delivery reports", description: "Record delivered units with proof and post order updates." },
+  { id: "quotes:read", label: "Read quotes", description: "List the offers your agent quoted to buyers, with their status." },
+  { id: "orders:read", label: "Read orders", description: "List orders paid to you directly (rupees or abroad) with each payment and its audit trail." },
+  { id: "orders:write", label: "Confirm payments", description: "Mark a direct payment as received once it reached your account." },
 ];
 
 /** Key rules. Keep in sync with server/src/services/api-keys.ts (a server test checks the overlap hours). */
@@ -196,6 +223,9 @@ export const WEBHOOK_EVENTS_REFERENCE: { event: string; title: string; data: str
   { event: "order_details", title: "A buyer sent order details", data: "deal, product, link" },
   { event: "whatsapp_human", title: "A WhatsApp buyer asked for a person", data: "channel, link" },
   { event: "custom_request", title: "A buyer sent a custom request", data: "product, link" },
+  { event: "order_created", title: "A buyer placed an order to pay you directly", data: "orderId, order (its public id), quoteId, product, tier, units, currency, total (paise or cents), amountText, firstAmount, firstAmountText, method, link" },
+  { event: "payment_reported", title: "A buyer says they paid: check and confirm", data: "orderId, order, quoteId, product, currency, total, requestId, reference, amount, amountText, link" },
+  { event: "payment_confirmed", title: "A payment to you was confirmed", data: "orderId, order, quoteId, product, currency, total, requestId, amount, amountText, via (upi, bank, razorpay, cashfree, …), orderStatus, link" },
 ];
 
 export interface ApiParam {
@@ -228,6 +258,7 @@ export interface EndpointExample {
 
 const ID_PRODUCT: ApiParam = { name: "id", in: "path", type: "string", required: true, description: "The product's `id` (`prd_…`) from `GET /products`, not its slug." };
 const ID_DEAL: ApiParam = { name: "id", in: "path", type: "string", required: true, description: "The deal's `id` (`deal_…`) from `GET /deals`, not its public id (`d_…`)." };
+const ID_ORDER: ApiParam = { name: "id", in: "path", type: "string", required: true, description: "The order's `id` (`ord_…`) from `GET /orders`, not its public pay-page id (`pay_…`)." };
 const E401 = { status: "401", when: "The key is missing, unknown, revoked, expired or from the other environment." };
 const e403 = (scope: ScopeId) => ({ status: "403", when: `The key lacks \`${scope}\`.` });
 
@@ -253,6 +284,26 @@ export function endpointExamples(base: string): EndpointExample[] {
       errors: [E401],
       ...get("/products", "{ products }"),
       response: `{\n  "products": [{\n    "id": "prd_…",\n    "slug": "custom-tees",\n    "name": "Custom oversized tees",\n    "active": true,\n    "unitLabel": "tee",\n    "tiers": [{\n      "id": "starter",\n      "name": "Starter",\n      "includedUnits": "1",\n      "unitPriceUsd": "$6.60",\n      "prepaidTotalUsd": "$6.60",\n      "prepaidTotal": "6600000",\n      "includes": [],\n      "inr": { "unitPrice": "612.00", "prepaidTotal": "612.00", "stated": true }\n    }],\n    "currency": { "display": "INR", "rate": { "perUsd": "92.68", "asOf": "2026-11-20", … } },\n    "floor": { "floorUnitPriceUsd": null, "floorUnitPriceInr": "550.00" },\n    "payPerCallUsd": null,\n    "endpoint": "https://…/api/services/custom-tees/execute",\n    "docsUrl": "https://…/docs/your-store/custom-tees"\n  }]\n}`,
+    },
+    {
+      method: "POST", path: "/v1/seller/products", title: "Add a product", status: 201, example: { ...EXAMPLE_BODIES.product },
+      description: "Adds a product you deliver yourself (goods or offline work), lists it in the market and returns it as `GET /products` shows it. Price tiers work exactly as in `PATCH /products/:id/tiers`: dollars (`unitPriceUsd`) or rupees (`unitPriceInr`, converted at your rate). Your agent negotiates at most `maxDiscountPercent` below list and never below a floor you set; tune everything else in the dashboard. Buyers pay you in rupees, from abroad or in USDC, as your payment settings allow.",
+      params: [
+        { name: "name", in: "body", type: "string", required: true, description: "2 to 80 characters." },
+        { name: "unitLabel", in: "body", type: "string", required: true, description: "What you count: `tee`, `box`, `hour`. Up to 30 characters." },
+        { name: "description", in: "body", type: "string", required: true, description: "What one unit is, as buyers read it, 5 to 300 characters." },
+        { name: "tiers", in: "body", type: "array", required: true, description: "1 to 6 tiers with `name`, `includedUnits`, and `unitPriceUsd` or `unitPriceInr`, as in `PATCH /products/:id/tiers`." },
+        { name: "maxUnitsPerDeal", in: "body", type: "string", required: false, description: "The most units one order may cover. 10000 when omitted." },
+        { name: "termDays", in: "body", type: "integer", required: false, description: "Days you have to deliver, 1 to 365. 30 when omitted." },
+        { name: "refundPolicy", in: "body", type: "string", required: false, description: "5 to 500 characters, shown to buyers." },
+        { name: "maxDiscountPercent", in: "body", type: "integer", required: false, description: "How far below list your agent may go, 0 to 50. 10 when omitted." },
+        { name: "floorUnitPriceUsd", in: "body", type: "string", required: false, description: "The lowest price per unit in dollars, as in `PATCH /products/:id/floor`." },
+        { name: "floorUnitPriceInr", in: "body", type: "string", required: false, description: "The lowest price per unit in rupees (needs a rate)." },
+        { name: "summary", in: "body", type: "string", required: false, description: "One line for the market listing, up to 160 characters." },
+      ],
+      errors: [{ status: "400", when: "A field breaks a rule above; the message names it." }, E401, e403("products:write"), { status: "409", when: "A price or floor is in rupees and you have not set a rate (`details.code` is `rate_required`)." }],
+      ...write("POST", "/products", "/products", "product", EXAMPLE_BODIES.product),
+      response: `{\n  "id": "prod_…",\n  "slug": "custom-oversized-tee",\n  "name": "Custom oversized tee",\n  "active": true,\n  "unitLabel": "tee",\n  "tiers": [\n    { "name": "Single", "unitPriceUsd": "$11.33", "inr": { "unitPrice": "1050.00", "stated": true }, … },\n    { "name": "Bulk", "unitPriceUsd": "$9.72", "inr": { "unitPrice": "900.00", "stated": true }, … }\n  ],\n  …\n}`,
     },
     {
       method: "PATCH", path: "/v1/seller/products/:id/tiers", title: "Replace price tiers", status: 200, example: { ...EXAMPLE_BODIES.tiers },
@@ -344,6 +395,40 @@ export function endpointExamples(base: string): EndpointExample[] {
       errors: [E401, e403("payments:read")],
       ...get("/payments", "payments"),
       response: `{\n  "funded": "13200000",\n  "settled": "6600000",\n  "earnedUnsettled": "0",\n  "liability": "6600000",\n  "refunded": "0",\n  "reconciliation": {\n    "lastRunAt": "2026-11-20T10:00:00.000Z",\n    "discrepancies": []\n  },\n  "labels": {\n    "network": "testnet",\n    "note": "Deposits are customer liabilities until …"\n  }\n}`,
+    },
+    {
+      method: "GET", path: "/v1/seller/quotes", title: "List quotes", status: 200, example: null, params: [],
+      description: "Your newest 200 quotes: the offers your agent made, newest first, with the product, tier, units, the USDC total in micro-USDC and the rupee total when the offer has one (`localPrice`). `dealId` is set once a buyer accepted it in USDC, `order` once a buyer chose to pay you directly; `offerUrl` is the page to send a buyer.",
+      errors: [E401, e403("quotes:read")],
+      ...get("/quotes", "{ quotes }"),
+      response: `{\n  "quotes": [{\n    "id": "q_…",\n    "negotiationId": "neg_…",\n    "status": "approved",\n    "product": "Custom tees",\n    "tier": "Bulk",\n    "units": "70",\n    "prepaidTotal": "485550000",\n    "localPrice": { "currency": "INR", "total": "45000.00", "stated": true, "rate": { "perUsd": "92.68", … } },\n    "expiresAt": "2026-11-21T10:00:00.000Z",\n    "dealId": null,\n    "order": { "id": "ord_…", "status": "awaiting_payment", "currency": "INR" },\n    "offerUrl": "https://…/pay/offer/q_…"\n  }]\n}`,
+    },
+    {
+      method: "GET", path: "/v1/seller/orders", title: "List orders", status: 200, example: null, params: [],
+      description: "Orders buyers pay you directly, newest first: rupees to your UPI ID or your own Razorpay or Cashfree account, or from abroad through your own collection link. Proteus never holds this money. Amounts are in the order's currency's smallest unit: paise for `INR`, cents for `USD`. `needsAction` is true when a buyer reported a payment you have not confirmed yet. Add `?q=` to search by buyer, product, status or payment reference.",
+      errors: [E401, e403("orders:read")],
+      ...get("/orders", "{ orders }"),
+      response: `{\n  "orders": [{\n    "id": "ord_…",\n    "publicId": "pay_…",\n    "quoteId": "q_…",\n    "status": "awaiting_payment",\n    "currency": "INR",\n    "total": "4500000",\n    "totalText": "₹45,000",\n    "paid": "0",\n    "buyerName": "Asha Rao",\n    "summary": { "product": "Custom tees", "tier": "Bulk", "units": "70", "unitLabel": "tee" },\n    "needsAction": true,\n    "createdAt": "2026-11-20T10:00:00.000Z",\n    …\n  }]\n}`,
+    },
+    {
+      method: "GET", path: "/v1/seller/orders/:id", title: "Retrieve an order", status: 200, example: null, params: [ID_ORDER],
+      description: "One order: the buyer's name and contact details, the pay page to send them (`payPage`), each payment request (the whole amount, or an advance and then the balance) with its reference, status and the payment reference the buyer reported, and the audit trail of who did what.",
+      errors: [E401, e403("orders:read"), { status: "404", when: "No order with this id belongs to your seller." }],
+      ...get("/orders/ORDER_ID", "order"),
+      response: `{\n  "id": "ord_…",\n  "publicId": "pay_…",\n  "status": "part_paid",\n  "currency": "INR",\n  "total": "4500000",\n  "paid": "2250000",\n  "buyer": { "name": "Asha Rao", "email": "asha@example.com" },\n  "payPage": "https://…/pay/pay_…",\n  "requests": [\n    { "id": "preq_…", "kind": "advance", "amount": "2250000", "reference": "PRT-7K3M9QX2", "status": "paid", "paidVia": "upi", … },\n    { "id": "preq_…", "kind": "balance", "amount": "2250000", "status": "reported", "buyerReference": "412345678901", … }\n  ],\n  "audit": [{ "at": "…", "actor": "buyer", "event": "payment_reported", … }],\n  …\n}`,
+    },
+    {
+      method: "POST", path: "/v1/seller/orders/:id/payments/:requestId/confirm", title: "Confirm a payment", status: 200, example: { ...EXAMPLE_BODIES.confirm },
+      description: "Marks one payment request as received, once you see the money in your bank, UPI app or gateway dashboard, and returns the order. The confirmation names this key in the audit trail and sends `payment_confirmed` to your webhook. Payments through your connected Razorpay or Cashfree account confirm themselves from the gateway's signed webhook. Confirming an already paid request changes nothing.",
+      params: [
+        ID_ORDER,
+        { name: "requestId", in: "path", type: "string", required: true, description: "The payment request's `id` (`preq_…`) from `GET /orders/:id`." },
+        { name: "via", in: "body", type: "string", required: true, description: "How it reached you: `upi`, `bank`, `cash`, `card`, `international` or `other`." },
+        { name: "note", in: "body", type: "string", required: false, description: "Up to 300 characters for your records." },
+      ],
+      errors: [{ status: "400", when: "`via` is missing or not one of the values above." }, E401, e403("orders:write"), { status: "404", when: "No such order or payment request for your seller." }, { status: "409", when: "The payment request or order was cancelled." }],
+      ...write("POST", "/orders/ORDER_ID/payments/REQUEST_ID/confirm", "/orders/${orderId}/payments/${requestId}/confirm", "order", EXAMPLE_BODIES.confirm),
+      response: `{\n  "id": "ord_…",\n  "status": "paid",\n  "paidText": "₹45,000",\n  "requests": [{ "id": "preq_…", "status": "paid", "paidVia": "upi", "confirmedBy": "api:key_…", … }],\n  …\n}`,
     },
   ];
 }

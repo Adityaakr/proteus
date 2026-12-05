@@ -49,6 +49,7 @@ export async function sweepCollector(orgId: string) {
   const { publicClient, usdcAddress, feeParams } = await import("./client");
   const [org] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, orgId));
   if (!org) throw new HttpError(404, "org not found");
+  if (!org.payeeAddress) throw new HttpError(409, "Turn on USDC payments first (Settings, How you get paid) so there is a payout wallet to sweep to.");
   const wallet = await orgWalletClient(orgId);
   const balance = (await publicClient.readContract({ address: usdcAddress, abi: erc20Abi, functionName: "balanceOf", args: [wallet.account.address] })) as bigint;
   // Keep 0.05 USDC for gas (native and ERC-20 share one balance on Arc).

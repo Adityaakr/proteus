@@ -36,8 +36,8 @@ function render(el: React.ReactElement, path = "/app/sell/settings") {
 }
 
 describe("sell menu", () => {
-  it("adds Developers right below Agent policies and keeps every existing item in order", () => {
-    expect(SELL_NAV_ORG.map((i) => i.label)).toEqual(["Overview", "Negotiations", "Deals", "Customers", "Products & pricing", "Create deal agent", "Payments", "Usage & delivery", "Insights", "Agent policies", "Developers", "Seller settings"]);
+  it("adds Developers right below Agent policies, Orders after Deals, and keeps every existing item in order", () => {
+    expect(SELL_NAV_ORG.map((i) => i.label)).toEqual(["Overview", "Negotiations", "Deals", "Orders", "Customers", "Products & pricing", "Create deal agent", "Payments", "Usage & delivery", "Insights", "Agent policies", "Developers", "Seller settings"]);
     expect(SELL_NAV_ORG.find((i) => i.label === "Developers")!.to).toBe("/app/sell/developers");
   });
 });
@@ -45,8 +45,8 @@ describe("sell menu", () => {
 describe("Seller settings", () => {
   const html = render(<Settings />);
 
-  it("keeps brand and payout, and leaves a Moved to Developers pointer", () => {
-    expect(html).toContain("Payout address");
+  it("keeps brand and how you get paid, and leaves a Moved to Developers pointer", () => {
+    expect(html).toContain("How you get paid");
     expect(html).toContain("Brand");
     expect(html).toContain("Moved to Developers");
     expect(html).toContain('href="/app/sell/developers"');

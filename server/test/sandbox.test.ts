@@ -18,12 +18,18 @@ function sandbox() {
   return { app, call };
 }
 const body = async (r: Response) => (await r.json()) as Record<string, any>;
+/** A seller API route as a sandbox path, with the demo ids its parameters name. */
+const sandboxPath = (route: string) =>
+  route
+    .replace("/v1/seller", "")
+    .replace(":id", route.includes("products/") ? SANDBOX_IDS.product : route.includes("orders/") ? SANDBOX_IDS.order : SANDBOX_IDS.deal)
+    .replace(":requestId", SANDBOX_IDS.orderRequest);
 
 describe("seller API sandbox", () => {
   it("answers every seller API route under its own prefix", async () => {
     const { call } = sandbox();
     for (const r of SELLER_API) {
-      const path = r.path.replace("/v1/seller", "").replace(":id", r.path.includes("products/") ? SANDBOX_IDS.product : SANDBOX_IDS.deal);
+      const path = sandboxPath(r.path);
       const res = await call(r.method, path, r.method === "GET" ? undefined : {});
       // Reads answer; writes with an empty body are refused by the same checks as the real API (400), never 404.
       expect([200, 400], `${r.method} ${r.path}`).toContain(res.status);
@@ -114,7 +120,7 @@ describe("the docs' example requests", () => {
     const { endpointExamples } = await import("../../site/src/app/sell/developers/reference");
     const { call } = sandbox();
     for (const ex of endpointExamples("https://app.example/api/v1/seller").filter((e) => e.example)) {
-      const path = ex.path.replace("/v1/seller", "").replace(":id", ex.path.includes("products/") ? SANDBOX_IDS.product : SANDBOX_IDS.deal);
+      const path = sandboxPath(ex.path);
       const res = await call(ex.method, path, ex.example);
       const out = await body(res);
       expect(res.status, `${ex.method} ${ex.path}: ${out.error ?? ""}`).toBe(200);

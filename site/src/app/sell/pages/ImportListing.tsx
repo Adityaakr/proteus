@@ -24,9 +24,10 @@ import { SocialLinks } from "../../ui/SocialLinks";
 import { SellerOnly } from "../../seller/parts/SellerOnly";
 import { EMPTY_PRIVATE_TERMS, privateTermsBody, validatePrivateTerms, type PrivateTerms } from "../onboarding/privateTerms";
 import { PrivateTermsFields } from "../onboarding/PrivateTermsFields";
+import { RegionField } from "../RegionField";
 import { useMe } from "../hooks";
 import { useAuth, v1 } from "../v1";
-import type { ProductCreateBody, SellerBrand } from "../../lib/types";
+import type { PaymentRegion, ProductCreateBody, SellerBrand } from "../../lib/types";
 import s from "../sell.module.css";
 
 interface Listing {
@@ -57,6 +58,7 @@ export default function ImportListing() {
   const [terms, setTerms] = useState<Record<string, PrivateTerms>>({});
   const [checked, setChecked] = useState(false);
   const [skip, setSkip] = useState<Record<string, boolean>>({});
+  const [region, setRegion] = useState<PaymentRegion>("IN");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Status[] | null>(null);
@@ -104,7 +106,7 @@ export default function ImportListing() {
         setError(`Enter your private costs and limits for ${missing.map((p) => p.name).join(", ")}.`);
         return;
       }
-      if (!me?.org) await v1.createOrg({ name: l.business.name, slug: l.business.slug, brand: l.business.brand });
+      if (!me?.org) await v1.createOrg({ name: l.business.name, slug: l.business.slug, brand: l.business.brand, region });
       for (const p of l.products) {
         if (skip[p.slug]) continue;
         if (existing.has(p.slug)) {
@@ -155,6 +157,7 @@ export default function ImportListing() {
           <SocialLinks socials={l.business.brand.socials} />
         </div>
         {l.business.brand.tagline && <p style={{ marginTop: 8 }}>{l.business.brand.tagline}</p>}
+        {!me?.org && <div style={{ marginTop: 8 }}><RegionField value={region} onChange={setRegion} /></div>}
         <p style={{ marginTop: 8, fontSize: 13, opacity: 0.75 }}>Signed in as {primary ?? "your wallet"}. This wallet becomes the owner and payout address{expected ? `; it must be ${l.business.name}'s wallet ${expected}` : ""}.</p>
       </Card>
 

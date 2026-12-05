@@ -4,7 +4,7 @@ import { BrandFields, EMPTY_BRAND, brandFromState, validateBrandState, type Bran
 import { Field } from "../../ui/Field";
 import { v1 } from "../v1";
 import type { MeOrg } from "../types";
-import { Bell, Coins, FlaskConical, MessageCircle, Wallet } from "lucide-react";
+import { Bell, Coins, FlaskConical, MessageCircle } from "lucide-react";
 import { CurrencySwitch } from "../../ui/CurrencySwitch";
 import { api } from "../../lib/api";
 import type { CurrencyCode } from "../../lib/types";
@@ -16,35 +16,20 @@ import { useMe } from "../hooks";
 import { useAuth } from "../v1";
 import s from "../sell.module.css";
 import { ARC_NETWORK_NAMES, defaultNetwork } from "@proteus/domain";
+import { PaymentsCard } from "./PaymentsCard";
 import { randomPin, runEmbeddedSignup } from "../whatsapp/embeddedSignup";
 import { MovedToDevelopers } from "../developers/MovedToDevelopers";
 import { SETTINGS_SECTIONS } from "../developers/reference";
 
-/** Seller settings: brand, payout, alerts and the WhatsApp number. The technical cards live on Developers. */
+/** Seller settings: how you get paid, brand, alerts and the WhatsApp number. The technical cards live on Developers. */
 export default function Settings() {
   const { me } = useMe();
-  const auth = useAuth();
-  const payout = me?.wallets.find((w) => w.primary)?.address ?? me?.wallets[0]?.address ?? auth.wallet?.address;
   const sandbox = me?.org?.label === "sandbox";
   const org = me?.org;
 
   const sections: Record<(typeof SETTINGS_SECTIONS)[number], ReactNode> = {
     "moved-to-developers": org ? <MovedToDevelopers /> : null,
-    payout: (
-      <Card title="Payout address" subtitle="Settled USDC is paid to your Proteus AI account wallet." actions={<StatusTag network={defaultNetwork()} label={ARC_NETWORK_NAMES[defaultNetwork()]} />}>
-        {payout ? (
-          <div className={s.fields}>
-            <span className={s.row}>
-              <Wallet size={16} aria-hidden style={{ color: "var(--c-dark-60)" }} />
-              <MonoValue value={payout} copy label="payout address" />
-            </span>
-            <p className={s.hint}>Read only. This is the owner's wallet, so it changes only if the owner account changes.</p>
-          </div>
-        ) : (
-          <p className="body3">Sign in to see your wallet address.</p>
-        )}
-      </Card>
-    ),
+    payout: org ? <PaymentsCard locked={sandbox} /> : null,
     currency: org ? <CurrencyCard locked={sandbox} /> : null,
     alerts: org && !sandbox ? <AlertsCard /> : null,
     whatsapp: org && !sandbox ? <WhatsAppCard /> : null,
@@ -65,7 +50,7 @@ export default function Settings() {
 
   return (
     <div className={s.page}>
-      <PageHeader description="Your brand, where payouts go, and how you hear about deals." />
+      <PageHeader description="How you get paid, your brand, and how you hear about orders and deals." />
 
       {sandbox && (
         <Notice tone="info" title="Example seller">
@@ -145,7 +130,7 @@ function CurrencyCard({ locked }: { locked: boolean }) {
   return (
     <Card
       title="Currency"
-      subtitle="Which currency buyers see first, in your embed, deal desk and store. Buyers can switch between USD and INR. Payment, escrow and payouts stay in USDC; every offer shows and fixes the rate it was made at."
+      subtitle="Which currency buyers see first, in your embed, deal desk and store. Buyers can switch between USD and INR. Rupee orders are paid in rupees straight to you; USDC deals settle in USDC. Every offer shows and fixes the rate it was made at."
       actions={<StatusTag tone={v.display === "INR" ? "success" : "neutral"} label={v.display === "INR" ? "₹ INR first" : "$ USD first"} icon={<Coins size={12} />} />}
     >
       <div className={s.fields}>

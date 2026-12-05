@@ -1,4 +1,4 @@
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { verifyMessage, type Address, type Hex } from "viem";
 import { formatUsd, toMicro, pluralUnit, type ProductKnowledge } from "@proteus/domain";
@@ -15,6 +15,8 @@ import { sellerCard, sellerStats, validateBrand, type Brand } from "./brand";
 import { listDeals } from "./deals";
 import { scanLimit, searchRows } from "./list-search";
 import { listNegotiations } from "./negotiation";
+import { defaultPayments, paymentsOf, type Region } from "./payments/methods";
+import type { OrgCurrency } from "../db/schema";
 
 const LINK_NONCES = new Map<string, { nonce: string; expires: number }>();
 
@@ -52,6 +54,7 @@ export async function insertWalletLink(userId: string, address: Address, kind: "
     .insert(schema.walletLinks)
     .values({ id: id("wl"), userId, address: address.toLowerCase(), kind, primary, proof })
     .onConflictDoUpdate({ target: [schema.walletLinks.userId, schema.walletLinks.address], set: { kind, proof, primary: already?.primary ?? primary } });
+  await linkOrgPayee(userId);
 }
 
 /** Makes one of the user's linked wallets the active one: balances, funding, payouts and signatures use it. */
@@ -61,7 +64,17 @@ export async function setPrimaryWallet(userId: string, address: Address) {
   if (!rows.some((w) => w.address === addr)) throw new HttpError(404, "that wallet is not linked to this account");
   await db.update(schema.walletLinks).set({ primary: false }).where(eq(schema.walletLinks.userId, userId));
   await db.update(schema.walletLinks).set({ primary: true }).where(and(eq(schema.walletLinks.userId, userId), eq(schema.walletLinks.address, addr)));
+  await linkOrgPayee(userId);
   return meView(userId);
+}
+
+/** An owner's business that takes USDC but has no payout wallet yet gets the owner's primary wallet as it. */
+async function linkOrgPayee(userId: string) {
+  const org = await userOrg(userId);
+  if (!org || org.role !== "owner" || org.payeeAddress || !paymentsOf(org).usdc.enabled) return;
+  const payee = (await userWallets(userId)).find((w) => w.primary)?.address;
+  if (!payee) return;
+  await db.update(schema.orgs).set({ payeeAddress: payee, ...(org.ownerAddress ? {} : { ownerAddress: payee }) }).where(and(eq(schema.orgs.id, org.id), isNull(schema.orgs.payeeAddress)));
 }
 
 export async function userWallets(userId: string) {
@@ -86,7 +99,7 @@ export async function meView(userId: string) {
     email: u.email,
     access: features.inviteGate ? Boolean(u.accessGrantedAt) : true,
     wallets: wallets.map((w) => ({ address: w.address, kind: w.kind, primary: w.primary })),
-    org: org ? { id: org.id, slug: org.slug, name: org.name, label: org.label, role: org.role, payee: org.payeeAddress, brand: (org.brand as Brand | null) ?? {} } : undefined,
+    org: org ? { id: org.id, slug: org.slug, name: org.name, label: org.label, role: org.role, payee: org.payeeAddress, payments: paymentsOf(org), brand: (org.brand as Brand | null) ?? {} } : undefined,
     labels: { network: features.network, note: features.network === "testnet" ? "Arc testnet. Testnet USDC has no value." : "Arc mainnet. Real USDC." },
   };
 }
@@ -174,21 +187,27 @@ function slugify(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "seller";
 }
 
-export async function createOrg(userId: string, name: string, slug?: string, brandInput?: Partial<Brand>) {
+/**
+ * Makes the signed-in user's business. No wallet is needed: every business takes USDC, and an Indian business takes
+ * rupees too (to its own UPI ID or gateway account, set under Settings). A primary wallet the user already linked
+ * becomes the USDC payout wallet; without one, the first wallet the owner links or makes primary becomes it.
+ */
+export async function createOrg(userId: string, name: string, slug?: string, brandInput?: Partial<Brand>, opts: { region?: Region; currency?: OrgCurrency } = {}) {
   const brand = validateBrand(brandInput) ?? {};
   if (await userOrg(userId)) throw new HttpError(409, "you already have a seller account");
   const wallets = await userWallets(userId);
-  const payee = wallets.find((w) => w.primary)?.address;
-  if (!payee) throw new HttpError(409, "link a wallet first; payouts need a payee address");
+  const payee = wallets.find((w) => w.primary)?.address ?? null;
+  const region: Region = opts.region ?? "IN";
+  const payments = defaultPayments(region);
   let s = slugify(slug ?? name);
   const taken = await db.select().from(schema.orgs).where(eq(schema.orgs.slug, s));
   if (taken.length) s = `${s}-${id("", 3).replace("_", "")}`;
   const orgId = id("org");
-  await db.insert(schema.orgs).values({ id: orgId, slug: s, name, label: "live", brand, ownerAddress: payee, ownerUserId: userId, sellerSignerAddress: "0x0000000000000000000000000000000000000000", payeeAddress: payee });
+  await db.insert(schema.orgs).values({ id: orgId, slug: s, name, label: "live", brand, ownerAddress: payee, ownerUserId: userId, sellerSignerAddress: "0x0000000000000000000000000000000000000000", payeeAddress: payee, payments, ...(opts.currency ? { currency: opts.currency } : {}) });
   await db.insert(schema.memberships).values({ id: id("mem"), userId, orgId, role: "owner" });
   await ensureOrgSigner(orgId);
   const org = await userOrg(userId);
-  return { id: orgId, slug: s, name, label: "live", role: "owner", payee, signer: org?.sellerSignerAddress };
+  return { id: orgId, slug: s, name, label: "live", role: "owner", payee, payments, signer: org?.sellerSignerAddress };
 }
 
 export interface ProductCreateInput {
@@ -198,11 +217,15 @@ export interface ProductCreateInput {
   billableUnit: string;
   capabilities: string[];
   supportedIntegrations: string[];
-  tiers: { name: string; includedUnits: string; unitPriceUsd: string; includes: string[] }[];
+  /**
+   * `unitPriceUsd` is dollars per unit. A tier checked by parseTiers (the seller API) carries its exact price instead:
+   * `unitPrice` as a fraction of micro-USDC, and `unitPriceInr` when the seller priced it in rupees.
+   */
+  tiers: { id?: string; name: string; includedUnits: string; unitPriceUsd: string; unitPrice?: { num: string; den: string }; unitPriceInr?: string; includes: string[] }[];
   maxUnitsPerDeal: string;
   termDays: number;
   refundPolicy: string;
-  cost: { variableCostPerUnitUsd: string; directCostPerDealUsd: string; txCostBps: number; floorUnitPriceUsd?: string };
+  cost: { variableCostPerUnitUsd: string; directCostPerDealUsd: string; txCostBps: number; floorUnitPriceUsd?: string; floorUnitPriceInrPaise?: bigint };
   policy: { minMarginBps: number; maxDiscountBps: number; approvalThresholdUsd: string; prepaidMinimumUsd: string; availableCapacityUnits: string; quoteTtlSeconds: number };
   payPerCall?: { priceUsd: string };
   summary?: string;
@@ -267,7 +290,7 @@ export async function createProduct(orgId: string, input: ProductCreateInput, in
     unitLabel: input.unitLabel,
     supportedIntegrations: input.supportedIntegrations,
     capabilities: input.capabilities,
-    tiers: input.tiers.map((t, i) => ({ id: slugify(t.name) || `tier-${i}`, name: t.name, includedUnits: t.includedUnits, unitPrice: { num: toMicro(t.unitPriceUsd).toString(), den: "1" }, includes: t.includes })),
+    tiers: input.tiers.map((t, i) => ({ id: t.id ?? (slugify(t.name) || `tier-${i}`), name: t.name, includedUnits: t.includedUnits, unitPrice: t.unitPrice ?? { num: toMicro(t.unitPriceUsd).toString(), den: "1" }, ...(t.unitPriceInr ? { unitPriceInr: t.unitPriceInr } : {}), includes: t.includes })),
     maxUnitsPerDeal: input.maxUnitsPerDeal,
     termDays: input.termDays,
     refundPolicy: input.refundPolicy,
@@ -281,7 +304,7 @@ export async function createProduct(orgId: string, input: ProductCreateInput, in
   const starters = input.starters?.length ? input.starters.slice(0, 4) : [`We need about ${input.tiers[0]!.includedUnits} ${input.tiers[0]!.includedUnits === "1" ? input.unitLabel : pluralUnit(input.unitLabel)}. What can you offer?`];
   await db.transaction(async (tx) => {
     await tx.insert(schema.products).values({ id: productId, orgId, slug, public: { ...pub, ...(input.knowledge ? { knowledge: input.knowledge } : {}) }, starters, adapter, upstream, payPerCallPrice: input.payPerCall ? toMicro(input.payPerCall.priceUsd) : null });
-    await tx.insert(schema.costModels).values({ id: id("cost"), orgId, productId, version: 1, variableCostPerUnit: toMicro(input.cost.variableCostPerUnitUsd), directCostPerDeal: toMicro(input.cost.directCostPerDealUsd), txCostBps: input.cost.txCostBps, floorUnitPrice: input.cost.floorUnitPriceUsd ? toMicro(input.cost.floorUnitPriceUsd) : null, freshUntil: new Date(Date.now() + 30 * 86400 * 1000) });
+    await tx.insert(schema.costModels).values({ id: id("cost"), orgId, productId, version: 1, variableCostPerUnit: toMicro(input.cost.variableCostPerUnitUsd), directCostPerDeal: toMicro(input.cost.directCostPerDealUsd), txCostBps: input.cost.txCostBps, floorUnitPrice: input.cost.floorUnitPriceUsd ? toMicro(input.cost.floorUnitPriceUsd) : null, ...(input.cost.floorUnitPriceInrPaise ? { floorUnitPriceInr: input.cost.floorUnitPriceInrPaise } : {}), freshUntil: new Date(Date.now() + 30 * 86400 * 1000) });
     await tx.insert(schema.policies).values({ id: id("pol"), orgId, productId, version: 1, minMarginBps: input.policy.minMarginBps, maxDiscountBps: input.policy.maxDiscountBps, approvalThreshold: toMicro(input.policy.approvalThresholdUsd), prepaidMinimum: toMicro(input.policy.prepaidMinimumUsd), availableCapacityUnits: BigInt(input.policy.availableCapacityUnits), quoteTtlSeconds: input.policy.quoteTtlSeconds });
     if (inTx) await inTx(tx, productId);
   });
