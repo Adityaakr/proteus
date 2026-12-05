@@ -459,7 +459,7 @@ async function counter(id: string, body: Body): Promise<T.Negotiation> {
   else if (m.kind === "accepted") content = `Good news, that works: ${deal(offer)}. You can accept it now.`;
   else if (m.kind === "approval_required") content = `That can work, but an agreement of this size needs the seller's approval first. You can request it and I will let you know.`;
   else if (m.kind === "countered") content = `I can't do ${ask}, but I can come down to ${deal(offer)}, and that price stands${until}.${gives ? ` To go further I would need ${gives}.` : ""}`;
-  else if (m.kind === "final") content = `My best and final is ${deal(offer)}, and it stands${until}.`;
+  else if (m.kind === "final") content = `My best and final is ${deal(offer)}${until ? `, and it stands${until}` : ""}.`;
   else if (m.kind === "paused") content = `I'll pause the price talk here. ${deal(offer)} stands${until}: accept it whenever you are ready, or come back with your order date and quantity.`;
   else content = m.reason === "small_order" ? `For an order of this size I keep the standard price: ${deal(offer)}.` : `I'm holding at ${deal(offer)} for now.${gives ? ` If you can offer ${gives}, I can sharpen it.` : ""}`;
   const decisionOffer = offer ? wireOffer(offer) : undefined;
