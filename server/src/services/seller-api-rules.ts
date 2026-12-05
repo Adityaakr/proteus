@@ -94,6 +94,66 @@ export function parseListing(active: unknown): boolean {
   return active;
 }
 
+/* ---------------------------------------------------------------- new products */
+
+/** A product added through the API (POST /products): goods or work the seller delivers itself, priced in USD or INR. */
+export interface NewProduct {
+  name: string;
+  unitLabel: string;
+  /** What one unit is, as buyers read it ("One printed tee, delivered"). */
+  billableUnit: string;
+  summary?: string;
+  tiers: ParsedTier[];
+  maxUnitsPerDeal: string;
+  termDays: number;
+  refundPolicy: string;
+  floor: { usd?: bigint | null; inr?: bigint | null };
+  /** How far below list the agent may go, in basis points (10% by default). */
+  maxDiscountBps: number;
+}
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+
+/**
+ * Validates POST /products. Only what a business knows about its own product: a name, the unit, the price tiers (in
+ * dollars or rupees, like PATCH /tiers), and optionally the largest order, delivery window, refund terms, a floor and
+ * how much the agent may discount. Everything else takes the defaults of a seller-delivered product.
+ */
+export function parseNewProduct(body: unknown, fx?: FxRate): NewProduct {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const name = text(b.name);
+  if (name.length < 2 || name.length > 80) throw new HttpError(400, "name: 2 to 80 characters");
+  const unitLabel = text(b.unitLabel);
+  if (unitLabel.length < 1 || unitLabel.length > 30) throw new HttpError(400, "unitLabel: what you count, e.g. \"tee\" or \"hour\" (up to 30 characters)");
+  const billableUnit = text(b.description ?? b.billableUnit);
+  if (billableUnit.length < 5 || billableUnit.length > 300) throw new HttpError(400, "description: what one unit is, 5 to 300 characters, e.g. \"One printed tee, delivered in India\"");
+  const summary = text(b.summary).slice(0, 160) || undefined;
+  const maxUnitsPerDeal = b.maxUnitsPerDeal === undefined ? "10000" : String(b.maxUnitsPerDeal).trim();
+  if (!/^[1-9]\d{0,9}$/.test(maxUnitsPerDeal)) throw new HttpError(400, "maxUnitsPerDeal: a whole number of at least 1");
+  const tiers = parseTiers({ tiers: [], maxUnitsPerDeal }, { tiers: b.tiers }, fx);
+  const termDays = b.termDays === undefined ? 30 : Number(b.termDays);
+  if (!Number.isInteger(termDays) || termDays < 1 || termDays > 365) throw new HttpError(400, "termDays: how many days the seller has to deliver, 1 to 365");
+  const refundPolicy = b.refundPolicy === undefined ? "Refunds and returns as agreed with the seller." : text(b.refundPolicy);
+  if (refundPolicy.length < 5 || refundPolicy.length > 500) throw new HttpError(400, "refundPolicy: 5 to 500 characters");
+  const pct = b.maxDiscountPercent === undefined ? 10 : Number(b.maxDiscountPercent);
+  if (!Number.isInteger(pct) || pct < 0 || pct > 50) throw new HttpError(400, "maxDiscountPercent: a whole percent from 0 to 50");
+  const floor = b.floorUnitPriceUsd === undefined && b.floorUnitPriceInr === undefined ? {} : parseFloor({ floorUnitPriceUsd: b.floorUnitPriceUsd, floorUnitPriceInr: b.floorUnitPriceInr }, fx);
+  return { name, unitLabel, billableUnit, ...(summary ? { summary } : {}), tiers, maxUnitsPerDeal, termDays, refundPolicy, floor, maxDiscountBps: pct * 100 };
+}
+
+/* ---------------------------------------------------------------- direct payments */
+
+/** How a direct payment reached the seller, as POST /orders/:id/payments/:requestId/confirm records it. */
+export const PAID_VIA = ["upi", "bank", "cash", "card", "international", "other"] as const;
+
+/** Validates a payment confirmation: how it was received (required, for the audit trail) and an optional note. */
+export function parseConfirmBody(body: unknown): { via: (typeof PAID_VIA)[number]; note?: string } {
+  const b = (body && typeof body === "object" ? body : {}) as { via?: unknown; note?: unknown };
+  if (typeof b.via !== "string" || !(PAID_VIA as readonly string[]).includes(b.via)) throw new HttpError(400, `via: how the payment reached you, one of ${PAID_VIA.join(", ")}`);
+  const note = typeof b.note === "string" ? b.note.trim().slice(0, 300) : "";
+  return { via: b.via as (typeof PAID_VIA)[number], ...(note ? { note } : {}) };
+}
+
 /* ---------------------------------------------------------------- deliveries */
 
 export interface DeliveryInput {

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { verifyTypedData, type Address, type Hex } from "viem";
 import { ARC_NETWORK_NAMES, TERMS_TYPES, agentRegistryId, applyFx, candidateIdFor, checkoutLine, domain, expiredOffer, expiryText, lapsedOffer, offerDeadline, hashTerms, localPriceJson, policyRegistryFor, productIdHash, publicTermsHash, reviveConcession, reviveLocalPrice, toPublicCandidate, type Terms } from "@proteus/domain";
 import { escrowAddress, usdcAddress } from "../chain/client";
@@ -14,6 +14,8 @@ import { assertAgentBinding } from "./agent-registry";
 import { ensurePolicyCommit, publishPolicyCommit } from "./policy-commit";
 import { loadNegotiation, reviveCandidate, toOffer } from "./negotiation";
 import { enqueue } from "./notify";
+import { dbPaymentDeps } from "./payments/deps";
+import { cancelOrder, quotePaymentOptions } from "./payments/orders";
 
 /**
  * A quote freezes one candidate (with its cost/policy versions) and the buyer-visible terms.
@@ -161,6 +163,8 @@ export async function createQuote(negId: string, candidateId: string) {
 }
 
 export function termsFor(q: typeof schema.quotes.$inferSelect, lp: Awaited<ReturnType<typeof loadProductById>>, buyer: Address): Terms {
+  // USDC terms name the wallet the escrow pays out to; a seller that takes rupees only has none.
+  if (!lp.org.payeeAddress) throw new HttpError(409, "This seller does not take USDC payments. Pay in rupees or through the seller's international payment option.");
   const c = reviveCandidate(q.candidate as Record<string, unknown>);
   const start = BigInt(Math.floor(q.createdAt.getTime() / 1000));
   const end = start + BigInt(lp.product.termDays * 86400);
@@ -194,7 +198,10 @@ export async function quoteView(quoteId: string, buyer?: Address) {
   const [deal] = await db.select({ id: schema.deals.id }).from(schema.deals).where(eq(schema.deals.quoteId, quoteId));
   const expired = q.expiresAt.getTime() < Date.now() && !["accepted"].includes(q.status);
   const escrow = env.ESCROW_ADDRESS as Address | undefined;
-  const terms = buyer && escrow ? termsFor(q, lp, buyer) : undefined;
+  // Which ways the buyer can pay: USDC escrow (as before) and, when the seller takes them, rupees or an overseas
+  // payment straight to the seller. A seller from before payment methods existed takes USDC only, exactly as before.
+  const payments = await quotePaymentOptions(dbPaymentDeps(), q.orgId, q.id);
+  const terms = buyer && escrow && payments.methods.usdc ? termsFor(q, lp, buyer) : undefined;
   return {
     id: q.id,
     negotiationId: q.negotiationId,
@@ -214,6 +221,7 @@ export async function quoteView(quoteId: string, buyer?: Address) {
     terms: terms ? bigintsToStrings(terms) : null,
     typedData: terms && escrow ? bigintsToStrings({ domain: domain(env.CHAIN_ID, escrow), types: TERMS_TYPES, primaryType: "Terms", message: terms }) : null,
     publicTerms: q.publicTerms,
+    payments: { ...payments, checkoutPath: `/checkout/offer/${q.id}` },
     approval: approval ? { id: approval.id, status: approval.status, reason: toPublicCandidate(c).publicReasons.join(" "), decidedAt: approval.decidedAt, decisionReason: approval.decisionReason } : undefined,
     labels: { seller: lp.org.label, network: features.network },
   };
@@ -230,6 +238,10 @@ export async function acceptQuote(quoteId: string, buyer: Address, buyerSignatur
     const [existing] = await db.select().from(schema.deals).where(eq(schema.deals.quoteId, quoteId));
     if (existing) return existing.id;
   }
+  const deps = dbPaymentDeps();
+  const options = await quotePaymentOptions(deps, q.orgId, quoteId);
+  if (!options.methods.usdc) throw new HttpError(409, options.methods.usdcReason ?? "This seller does not take USDC payments.");
+  if (options.order && options.order.status !== "awaiting_payment") throw new HttpError(409, "This offer is already being paid directly to the seller.");
   const escrow = escrowAddress();
   const lp = await loadProductById(q.productId);
   const terms = termsFor(q, lp, buyer);
@@ -243,6 +255,14 @@ export async function acceptQuote(quoteId: string, buyer: Address, buyerSignatur
   const signer = await orgSignerAccount(lp.org.id);
   if (signer.address.toLowerCase() !== terms.seller.toLowerCase()) throw new HttpError(500, "seller signer mismatch; the org signer changed after the quote was issued");
   const sellerSignature = await signer.signTypedData({ domain: domain(env.CHAIN_ID, escrow), types: TERMS_TYPES, primaryType: "Terms", message: terms });
+  // The buyer started a direct (rupee) order for this offer but now pays in USDC: cancel it, unless a payment on it was
+  // reported or confirmed meanwhile, so the same offer is never paid twice.
+  const direct = await deps.store.orderByQuote(quoteId);
+  if (direct && direct.status !== "cancelled") {
+    const reqs = await deps.store.requests(direct.id);
+    if (reqs.some((r) => r.status === "reported" || r.status === "paid")) throw new HttpError(409, "This offer is already being paid directly to the seller.");
+    await cancelOrder(deps, q.orgId, direct.id, { kind: "system" }, { reason: "The buyer chose to pay in USDC instead." });
+  }
 
   const dealId = id("deal");
   await db.transaction(async (tx) => {
@@ -293,4 +313,37 @@ export async function decideApproval(orgId: string, approvalId: string, decision
   }
   const [updated] = await db.select().from(schema.approvals).where(eq(schema.approvals.id, approvalId));
   return updated!;
+}
+
+/**
+ * The seller's quotes, newest first (GET /v1/seller/quotes): what its agent offered, whether the buyer took it, and how
+ * it is being paid (a USDC deal, or a direct order in rupees or from abroad).
+ */
+export async function sellerQuotes(orgId: string, limit = 200) {
+  const rows = await db.select().from(schema.quotes).where(eq(schema.quotes.orgId, orgId)).orderBy(desc(schema.quotes.createdAt)).limit(limit);
+  const deals = await db.select({ id: schema.deals.id, quoteId: schema.deals.quoteId }).from(schema.deals).where(eq(schema.deals.orgId, orgId));
+  const orders = await db.select({ id: schema.directOrders.id, quoteId: schema.directOrders.quoteId, status: schema.directOrders.status, currency: schema.directOrders.currency }).from(schema.directOrders).where(eq(schema.directOrders.orgId, orgId));
+  const now = Date.now();
+  return rows.map((q) => {
+    const pt = (q.publicTerms ?? {}) as Record<string, unknown>;
+    const order = orders.find((o) => o.quoteId === q.id);
+    return {
+      id: q.id,
+      negotiationId: q.negotiationId,
+      productId: q.productId,
+      status: q.expiresAt.getTime() < now && q.status !== "accepted" && !order ? "expired" : q.status,
+      product: pt.product ?? null,
+      tier: pt.tier ?? null,
+      units: pt.units ?? null,
+      unitLabel: pt.unitLabel ?? null,
+      /** Micro-USDC. */
+      prepaidTotal: String(pt.prepaidTotal ?? "0"),
+      localPrice: pt.localPrice ?? null,
+      expiresAt: q.expiresAt,
+      createdAt: q.createdAt,
+      dealId: deals.find((d) => d.quoteId === q.id)?.id ?? null,
+      order: order ? { id: order.id, status: order.status, currency: order.currency } : null,
+      offerUrl: `${env.WEB_ORIGIN.replace(/\/$/, "")}/checkout/offer/${q.id}`,
+    };
+  });
 }

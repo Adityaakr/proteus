@@ -120,7 +120,13 @@ export const orgs = pgTable("orgs", {
   brand: jsonb("brand"),
   /** Seller signer (delegated, server-held for the sandbox seller). */
   sellerSignerAddress: text("seller_signer_address").notNull(),
-  payeeAddress: text("payee_address").notNull(),
+  /**
+   * Where USDC payouts go. Null for a business that never turned on USDC payments: it is set when the seller turns
+   * them on (an embedded wallet made for the owner, or a wallet the owner already linked). USDC quotes need it.
+   */
+  payeeAddress: text("payee_address"),
+  /** Which payment methods this seller takes (OrgPayments). Null: a seller from before methods existed (USDC only). */
+  payments: jsonb("payments").$type<OrgPayments>(),
   /** This seller's data key (AES-256), wrapped with the platform key. Encrypts its buyers' chats, order details and private pricing basis. Removing it makes that data unreadable. */
   dataKeyEnc: text("data_key_enc"),
   /** ERC-8004 identity of this seller's agent on Arc, owned by the seller's own wallet (null until registered). */
@@ -141,6 +147,21 @@ export const orgs = pgTable("orgs", {
   currency: jsonb("currency").$type<OrgCurrency>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * A seller's payment methods. Rupee and international payments go straight to the seller's own UPI ID, gateway
+ * account or collection link: Proteus never holds the money. USDC payments go into the escrow contract on Arc.
+ */
+export interface OrgPayments {
+  /** Where the business is based. "IN": rupees on by default. "GLOBAL": USDC on by default. */
+  region: "IN" | "GLOBAL";
+  /** Rupees: to the seller's own UPI ID, and through its own Razorpay or Cashfree account when one is connected. */
+  inr: { enabled: boolean; upiVpa?: string; upiName?: string; advancePct?: number };
+  /** USDC on Arc, through the escrow contract (needs a payee wallet). */
+  usdc: { enabled: boolean };
+  /** Overseas buyers pay through the seller's own international collection account (a link and/or instructions). */
+  international: { enabled: boolean; provider?: string; url?: string; instructions?: string };
+}
 
 /** A seller's currency settings (see orgs.currency). */
 export interface OrgCurrency {
@@ -755,6 +776,116 @@ export const catalogImports = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("catalog_imports_user").on(t.userId, t.createdAt)],
+);
+
+/* ---------------------------------------------------------------- direct payments (rupees and international) */
+
+/**
+ * A seller's own payment gateway account (Razorpay or Cashfree). Payment links are created on the seller's account, so
+ * the buyer pays the seller and Proteus never holds the money. The secrets are sealed with the seller's data key and
+ * never returned or logged. `webhookToken` is the random path segment of this seller's webhook URL.
+ */
+export const paymentGateways = pgTable(
+  "payment_gateways",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    provider: text("provider").notNull(), // razorpay | cashfree
+    mode: text("mode").notNull(), // test | live
+    /** Public half of the credentials: a Razorpay key id or a Cashfree app id. */
+    keyId: text("key_id").notNull(),
+    secretEnc: text("secret_enc").notNull(),
+    webhookSecretEnc: text("webhook_secret_enc"),
+    webhookToken: text("webhook_token").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("payment_gateways_org_provider").on(t.orgId, t.provider), uniqueIndex("payment_gateways_token").on(t.webhookToken)],
+);
+
+/**
+ * An accepted offer paid straight to the seller (rupees by UPI or the seller's gateway, or an overseas payment through
+ * the seller's own collection account), instead of USDC escrow. One per quote. Amounts are in the order's currency's
+ * minor unit: paise for INR, cents for USD. The buyer's details are sealed with the seller's data key.
+ */
+export const directOrders = pgTable(
+  "direct_orders",
+  {
+    id: text("id").primaryKey(),
+    publicId: text("public_id").notNull().unique(),
+    orgId: text("org_id").notNull(),
+    quoteId: text("quote_id").notNull().unique(),
+    negotiationId: text("negotiation_id").notNull(),
+    productId: text("product_id").notNull(),
+    currency: text("currency").notNull(), // INR | USD
+    total: bigint("total", { mode: "bigint" }).notNull(),
+    /** The offer's USDC total (micro), for reference: what the same offer costs in USDC. */
+    usdcTotal: bigint("usdc_total", { mode: "bigint" }).notNull(),
+    /** The rupee rate the total was fixed at (FxRate), for a rupee order converted from USDC. */
+    rate: jsonb("rate"),
+    /** { name, email?, phone?, company? }, sealed. */
+    buyer: jsonb("buyer").notNull(),
+    /** What was bought, public: { product, tier, units, unitLabel }. */
+    summary: jsonb("summary").notNull(),
+    status: text("status").notNull().default("awaiting_payment"), // awaiting_payment | part_paid | paid | cancelled
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("direct_orders_org_created").on(t.orgId, t.createdAt)],
+);
+
+/**
+ * One amount asked of the buyer on a direct order: the whole order, or an advance and later the balance. A buyer's
+ * payment reference (UTR) only marks it "reported"; it is "paid" when the seller confirms it or a verified gateway
+ * webhook says so. Never on the buyer's word alone.
+ */
+export const paymentRequests = pgTable(
+  "payment_requests",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    orderId: text("order_id").notNull().references(() => directOrders.id),
+    seq: integer("seq").notNull(),
+    kind: text("kind").notNull(), // full | advance | balance
+    currency: text("currency").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    /** Short reference the buyer's payment carries (UPI note and transaction reference, gateway reference id). */
+    reference: text("reference").notNull().unique(),
+    status: text("status").notNull().default("open"), // open | reported | paid | cancelled
+    /** The buyer's reported payment reference (UTR or the overseas transfer id), sealed. */
+    buyerRef: text("buyer_ref"),
+    /** How it was paid once paid: upi | razorpay | cashfree | international | other. */
+    paidVia: text("paid_via"),
+    gatewayProvider: text("gateway_provider"),
+    gatewayLinkId: text("gateway_link_id"),
+    gatewayLinkUrl: text("gateway_link_url"),
+    gatewayPaymentId: text("gateway_payment_id"),
+    confirmedBy: text("confirmed_by"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("payment_requests_order_seq").on(t.orderId, t.seq), index("payment_requests_link").on(t.gatewayLinkId)],
+);
+
+/** Append-only audit trail of a direct order: who did what, when. `data` holds no secrets; buyer details stay sealed. */
+export const paymentEvents = pgTable(
+  "payment_events",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    orderId: text("order_id").notNull(),
+    requestId: text("request_id"),
+    actor: text("actor").notNull(), // buyer | seller | gateway | api | system
+    /** Who exactly: a user id, an API key id, or the gateway name. */
+    actorRef: text("actor_ref"),
+    event: text("event").notNull(),
+    data: jsonb("data"),
+    /** Gateway event id, so a webhook retry is applied once. */
+    dedupeKey: text("dedupe_key"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("payment_events_order").on(t.orderId, t.createdAt), uniqueIndex("payment_events_dedupe").on(t.dedupeKey)],
 );
 
 /** Recent webhook deliveries per seller (sample tests and real events), trimmed to the newest few dozen. */

@@ -17,6 +17,7 @@ import { inviteRoutes } from "./invites";
 import { circleAuthRoutes } from "./circle-auth";
 import { consoleRoutes } from "./console";
 import { developerRoutes, sellerApiRoutes } from "./developers";
+import { paymentRoutes } from "./payments";
 import { sandboxEnabled, sandboxRoutes } from "./sandbox";
 
 /** Every /api route, mounted under /api by index.ts. */
@@ -46,6 +47,7 @@ export function apiRoutes() {
   api.route("/", meRoutes);
   api.route("/", builderRoutes);
   api.route("/", payRoutes);
+  api.route("/", paymentRoutes());
   api.route("/", appRoutes);
   api.route("/", consoleRoutes);
   api.route("/", developerRoutes());

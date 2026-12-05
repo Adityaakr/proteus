@@ -20,15 +20,18 @@ import { id as newId } from "../lib/ids";
 export type KeyEnv = "test" | "live";
 export type Network = "testnet" | "mainnet";
 
-export const SCOPES = ["deals:read", "usage:read", "payments:read", "products:write", "deliveries:write"] as const;
+export const SCOPES = ["deals:read", "usage:read", "payments:read", "products:write", "deliveries:write", "quotes:read", "orders:read", "orders:write"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 export const SCOPE_INFO: Record<Scope, { label: string; description: string }> = {
   "deals:read": { label: "Read deals", description: "List deals and read one deal's terms, balances and status." },
   "usage:read": { label: "Read usage", description: "Metered requests, delivered units and receipts." },
   "payments:read": { label: "Read payments", description: "Funded, settled, refunded and held totals." },
-  "products:write": { label: "Write products and prices", description: "Change public price tiers and list or unlist a product." },
+  "products:write": { label: "Write products and prices", description: "Add products, change public price tiers and list or unlist a product." },
   "deliveries:write": { label: "Write delivery reports", description: "Record delivered units with proof and post order updates." },
+  "quotes:read": { label: "Read quotes", description: "List the offers your agent quoted to buyers, with their status." },
+  "orders:read": { label: "Read orders", description: "List orders paid to you directly (rupees or abroad) with each payment and its audit trail." },
+  "orders:write": { label: "Confirm payments", description: "Mark a direct payment as received once it reached your account." },
 };
 
 /** How long an old key keeps working after a regenerate with overlap, by default and at most. */

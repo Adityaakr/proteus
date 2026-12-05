@@ -203,6 +203,7 @@ const NOT_EXERCISED: Record<string, string> = {
   "GET /channels/whatsapp/webhook": "Meta's webhook check",
   "POST /channels/whatsapp/webhook": "acknowledges Meta's webhook",
   "GET /w/:token": "a redirect",
+  "POST /payments/webhooks/:provider/:token": "checks the seller's own gateway signature; acknowledges",
 };
 
 describe("responses anyone can request", () => {
@@ -244,6 +245,16 @@ describe("responses anyone can request", () => {
     await check("GET", "/deals/:id/usage", { params: { id: "deal_1" } });
     await check("GET", "/review");
     await check("GET", "/review/:publicId", { params: { publicId: "PD-1" } });
+
+    // Paying the seller directly (rupees by UPI): the pay page, a reported reference and a gateway the seller lacks.
+    Object.assign(store.rows.get(schema.orgs)![0]!, { payments: { region: "IN", inr: { enabled: true, upiVpa: "acme@okhdfcbank", upiName: "Acme", advancePct: 100 }, usdc: { enabled: true }, international: { enabled: false } } });
+    store.rows.set(schema.directOrders, [{ id: "ord_1", publicId: "pay_1", orgId: "org_1", quoteId: q!.id, negotiationId: neg.id, productId: "prd_1", currency: "INR", total: 7_200_000n, usdcTotal: 800_000_000n, rate: null, buyer: { $sealed: "x" }, summary: { product: "Canvas tote", tier: "bulk", units: "100", unitLabel: "tote" }, status: "awaiting_payment", createdAt: now, updatedAt: now }]);
+    store.rows.set(schema.paymentRequests, [{ id: "preq_1", orgId: "org_1", orderId: "ord_1", seq: 1, kind: "full", currency: "INR", amount: 7_200_000n, reference: "PRT-ABCDEFGH", status: "open", buyerRef: null, paidVia: null, gatewayProvider: null, gatewayLinkId: null, gatewayLinkUrl: null, gatewayPaymentId: null, confirmedBy: null, paidAt: null, createdAt: now, updatedAt: now }]);
+    const order = await check("POST", "/quotes/:id/direct-order", { params: { id: q!.id as string }, body: { currency: "INR", buyer: { name: "Asha" } }, status: 201 });
+    expect(order.requests[0].upi.link).toMatch(/^upi:\/\/pay\?pa=acme%40okhdfcbank&pn=Acme&am=72000.00&cu=INR/);
+    await check("GET", "/checkout/:publicId", { params: { publicId: "pay_1" } });
+    await check("POST", "/checkout/:publicId/requests/:requestId/reference", { params: { publicId: "pay_1", requestId: "preq_1" }, body: { reference: "412345678901" } });
+    await check("POST", "/checkout/:publicId/requests/:requestId/gateway", { params: { publicId: "pay_1", requestId: "preq_1" }, body: { provider: "razorpay" }, status: 409 });
 
     const routes = [...new Set(apiRoutes().routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} ${r.path}`))].filter((r) => !SIGNED_IN.test(r.split(" ")[1]!));
     expect(routes.filter((r) => !exercised.has(r) && !(r in NOT_EXERCISED)), "public routes with no check").toEqual([]);

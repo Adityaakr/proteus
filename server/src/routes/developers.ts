@@ -13,7 +13,12 @@ import { loadProductById, publicProduct } from "../services/catalog";
 import { dealView, listDeals } from "../services/deals";
 import { confirmDelivery } from "../services/delivery";
 import { postOrderUpdate } from "../services/orders";
-import { deliveryInputOf } from "../services/seller-api-rules";
+import { deliveryInputOf, parseConfirmBody } from "../services/seller-api-rules";
+import { createApiProduct } from "../services/api-products";
+import { listQuery } from "../services/list-search";
+import { dbPaymentDeps } from "../services/payments/deps";
+import { confirmPayment, sellerOrderView, sellerOrders } from "../services/payments/orders";
+import { sellerQuotes } from "../services/quotes";
 import { replaceTiers, setFloor, setListing } from "../services/product-rules";
 import { currencyView } from "../services/currency";
 import { financeView, usageView, withEffectiveStatus } from "../services/seller-reports";
@@ -97,6 +102,7 @@ export function developerRoutes(store: KeyStore = dbKeyStore, network: () => Net
 export const SELLER_API: { method: "GET" | "POST" | "PATCH"; path: string; scope: Scope | null; summary: string }[] = [
   { method: "GET", path: "/v1/seller/me", scope: null, summary: "The key's seller, name, environment and permissions" },
   { method: "GET", path: "/v1/seller/products", scope: null, summary: "Your products with public tiers, endpoint and docs links" },
+  { method: "POST", path: "/v1/seller/products", scope: "products:write", summary: "Add a product you deliver yourself, priced in USD or INR" },
   { method: "PATCH", path: "/v1/seller/products/:id/tiers", scope: "products:write", summary: "Replace a product's public price tiers (in USD or INR)" },
   { method: "PATCH", path: "/v1/seller/products/:id/floor", scope: "products:write", summary: "Set the lowest price per unit, in USD and/or INR" },
   { method: "PATCH", path: "/v1/seller/products/:id/listing", scope: "products:write", summary: "List or unlist a product in the market" },
@@ -106,6 +112,10 @@ export const SELLER_API: { method: "GET" | "POST" | "PATCH"; path: string; scope
   { method: "POST", path: "/v1/seller/deals/:id/order-updates", scope: "deliveries:write", summary: "Post an order status update the buyer sees" },
   { method: "GET", path: "/v1/seller/usage", scope: "usage:read", summary: "Metered requests and delivery totals" },
   { method: "GET", path: "/v1/seller/payments", scope: "payments:read", summary: "Funded, settled, refunded and held totals" },
+  { method: "GET", path: "/v1/seller/quotes", scope: "quotes:read", summary: "Offers your agent quoted to buyers, newest first" },
+  { method: "GET", path: "/v1/seller/orders", scope: "orders:read", summary: "Orders paid to you directly (rupees or from abroad), newest first" },
+  { method: "GET", path: "/v1/seller/orders/:id", scope: "orders:read", summary: "One order: buyer, each payment request and the audit trail" },
+  { method: "POST", path: "/v1/seller/orders/:id/payments/:requestId/confirm", scope: "orders:write", summary: "Mark a direct payment as received" },
 ];
 
 async function ownProduct(orgId: string, productId: string) {
@@ -142,6 +152,10 @@ export function sellerApiRoutes(store: KeyStore = dbKeyStore, network: () => Net
       for (const row of rows) out.push(productOut(await loadProductById(row.id)));
       return json(c, { products: out });
     },
+    "POST /v1/seller/products": async (c) => {
+      const productId = await createApiProduct(apiKeyOf(c).orgId, await c.req.json().catch(() => ({})));
+      return json(c, productOut(await loadProductById(productId)), 201);
+    },
     "PATCH /v1/seller/products/:id/tiers": async (c) => {
       const lp = await ownProduct(apiKeyOf(c).orgId, c.req.param("id")!);
       await replaceTiers(lp, (await c.req.json().catch(() => ({}))) as { tiers?: unknown });
@@ -175,6 +189,14 @@ export function sellerApiRoutes(store: KeyStore = dbKeyStore, network: () => Net
     },
     "GET /v1/seller/usage": async (c) => json(c, await usageView(apiKeyOf(c).orgId, async (id) => (await loadProductById(id).catch(() => null))?.product.name ?? "Product")),
     "GET /v1/seller/payments": async (c) => json(c, await financeView(apiKeyOf(c).orgId, { journal: false })),
+    "GET /v1/seller/quotes": async (c) => json(c, { quotes: await sellerQuotes(apiKeyOf(c).orgId) }),
+    "GET /v1/seller/orders": async (c) => json(c, await sellerOrders(dbPaymentDeps(), apiKeyOf(c).orgId, { q: listQuery(c.req.query("q")) })),
+    "GET /v1/seller/orders/:id": async (c) => json(c, await sellerOrderView(dbPaymentDeps(), apiKeyOf(c).orgId, c.req.param("id")!)),
+    "POST /v1/seller/orders/:id/payments/:requestId/confirm": async (c) => {
+      const k = apiKeyOf(c);
+      const b = parseConfirmBody(await c.req.json().catch(() => ({})));
+      return json(c, await confirmPayment(dbPaymentDeps(), k.orgId, c.req.param("id")!, c.req.param("requestId")!, { kind: "api", ref: k.keyId }, b));
+    },
   };
   for (const route of SELLER_API) {
     const h = handlers[`${route.method} ${route.path}`];

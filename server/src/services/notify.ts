@@ -17,7 +17,7 @@ import { decryptSecret, encryptSecret } from "../lib/crypto";
 import { HttpError } from "../lib/http";
 import { id } from "../lib/ids";
 
-export type NotifyEvent = "deal_funded" | "usage_settled" | "refund_issued" | "dispute_opened" | "dispute_resolved" | "approval_required" | "order_details" | "whatsapp_human" | "custom_request" | "test";
+export type NotifyEvent = "deal_funded" | "usage_settled" | "refund_issued" | "dispute_opened" | "dispute_resolved" | "approval_required" | "order_details" | "whatsapp_human" | "custom_request" | "order_created" | "payment_reported" | "payment_confirmed" | "test";
 
 const TITLES: Record<NotifyEvent, string> = {
   deal_funded: "A buyer funded a deal",
@@ -29,6 +29,9 @@ const TITLES: Record<NotifyEvent, string> = {
   order_details: "A buyer sent order details",
   whatsapp_human: "A WhatsApp buyer asked for a person",
   custom_request: "A buyer sent a custom request",
+  order_created: "A buyer placed an order to pay you directly",
+  payment_reported: "A buyer says they paid: check and confirm",
+  payment_confirmed: "A payment to you was confirmed",
   test: "Test notification",
 };
 
@@ -181,11 +184,14 @@ async function sendEmail(to: string, subject: string, text: string) {
 function render(event: NotifyEvent, p: Record<string, unknown>) {
   const lines = [TITLES[event]];
   if (p.amountUsdc) lines.push(`Amount: ${p.amountUsdc} USDC`);
+  if (typeof p.amountText === "string") lines.push(`Amount: ${p.amountText}`);
+  if (p.order) lines.push(`Order: ${p.order}`);
   if (p.deal) lines.push(`Deal: ${p.deal}`);
   if (p.product) lines.push(`Product: ${p.product}`);
   if (p.explorer) lines.push(`On chain: ${p.explorer}`);
   if (p.link) lines.push(`Open: ${p.link}`);
-  lines.push("", "Informational only; the Arc chain is the record.");
+  const direct = event === "order_created" || event === "payment_reported" || event === "payment_confirmed";
+  lines.push("", direct ? "Informational only; check your bank or gateway account before you ship." : "Informational only; the Arc chain is the record.");
   return lines.join("\n");
 }
 
