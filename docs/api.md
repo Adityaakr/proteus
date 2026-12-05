@@ -69,10 +69,11 @@ POST /api/negotiations/:id/counter    { candidateId, targetTotal?: micro, target
                              alternative?, expiresAt?, final }. decision is the agent's answer from the seller's
                              concession policy (see "Negotiation"): approved (the buyer's price is accepted) |
                              countered (the agent came down to `offer`) | held (the price stays at `offer`) |
-                             final (best and final until expiresAt) | paused (no more price talk until the buyer brings
-                             something new) | approval_required | rejected (a limit other than price; `alternative` is
-                             what the budget buys at list). A price below the seller's floor is answered like any other
-                             low price, never with a refusal that would locate the floor.
+                             final (best and final; until expiresAt when below list) | paused (no more price talk
+                             until the buyer brings something new) | approval_required | rejected (a limit other
+                             than price; `alternative` is what the budget buys at list). A price below the seller's
+                             floor is answered like any other low price, never with a refusal that would locate the
+                             floor.
                              targetTotalInr is converted at the seller's rate, rounded up to the cent, and kept as the
                              offer's rupee total; 409 when the seller has no rate)
 
@@ -129,9 +130,9 @@ reply is the policy's own sentence; a model only writes the conversation around 
 - **When it accepts.** The buyer's price is at or above the agent's next offer, or within `closeWithinBps` of the
   standing offer and above this buyer's limit.
 - **Stalling.** A round with nothing new (the same lowball, inching up, asking for the lowest price) holds the price.
-  After `stallRounds` such rounds the agent makes a best and final offer that stands until `expiresAt`; after that it
-  pauses price talk. A commitment, a date or more units resumes it. After `maxRounds` price rounds the next offer is
-  final.
+  After `stallRounds` such rounds the agent makes a best and final offer (below list it stands until `expiresAt`);
+  after that it pauses price talk. A commitment, a date or more units resumes it. After `maxRounds` price rounds the
+  next offer is final.
 - **Expiry.** An agent offer below list, and a buyer price the agent accepts below list, stands for
   `offerTtlSeconds`; the deadline the buyer is shown (also on a best and final or a paused offer for a new quantity) is
   the one recorded, and repeating an offer never extends it. `POST /quotes` on it after that answers 409 "That offer

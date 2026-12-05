@@ -213,8 +213,8 @@ export interface ConsultPayload {
 }
 /**
  * The agent's answer to a counteroffer. approved: your price is accepted. countered: the agent came down to a new
- * offer. held: the price stays where it was for now. final: best and final, until expiresAt. paused: the agent has
- * stopped negotiating price until you bring something new. rejected: outside a limit other than price.
+ * offer. held: the price stays where it was for now. final: best and final, until expiresAt when below list. paused:
+ * the agent has stopped negotiating price until you bring something new. rejected: outside a limit other than price.
  */
 export type CounterDecisionKind = "approved" | "approval_required" | "rejected" | "countered" | "held" | "final" | "paused";
 
