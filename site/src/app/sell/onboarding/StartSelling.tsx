@@ -52,7 +52,7 @@ export default function StartSelling({ org }: { org?: MeOrg }) {
       return;
     }
     publish.mutate(
-      { hasOrg, businessName: f.businessName, brand: hasOrg ? undefined : toBrand(f), region: hasOrg ? undefined : f.region, upiVpa: hasOrg ? undefined : f.upiVpa, body: toBody(f) },
+      { hasOrg, businessName: f.businessName, brand: hasOrg ? undefined : toBrand(f), region: hasOrg ? undefined : f.region, upiVpa: f.upiVpa, body: toBody(f) },
       { onSuccess: (p) => nav(sellPath("products", p.id)) },
     );
   };

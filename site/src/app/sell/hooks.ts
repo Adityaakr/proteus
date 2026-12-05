@@ -21,23 +21,26 @@ export function useRevokeSigner() {
   });
 }
 
-/** The name buyers see in their UPI app: the business name, within what the server takes. */
-export const upiNameOf = (businessName: string) => businessName.replace(/[<>&"]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+/** The name buyers see in their UPI app: the business name within what the server takes, else the UPI ID's own name. */
+export function upiNameOf(businessName: string, upiVpa: string): string {
+  const name = businessName.replace(/[<>&"]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+  return name.length >= 2 ? name : upiVpa.split("@")[0]!.slice(0, 60);
+}
 
 /**
- * POST /api/orgs when the user has no org yet (with where the business is, and its UPI ID when given), then
- * POST /api/app/products.
+ * POST /api/orgs when the user has no org yet (with where the business is), the UPI ID entered while onboarding when
+ * the org takes rupees and has none saved yet (also on a retry after a partial failure), then POST /api/app/products.
  */
 export function usePublishProduct() {
   const qc = useQueryClient();
-  const { refetchMe } = useAuth();
+  const { me, refetchMe } = useAuth();
   return useMutation({
     mutationFn: async (v: { hasOrg: boolean; businessName: string; brand?: SellerBrand; region?: PaymentRegion; upiVpa?: string; body: ProductCreateBody }) => {
-      if (!v.hasOrg) {
-        const name = v.businessName.trim();
-        await v1.createOrg({ name, ...(v.brand && Object.keys(v.brand).length ? { brand: v.brand } : {}), ...(v.region ? { region: v.region } : {}) });
-        if (v.region === "IN" && v.upiVpa?.trim()) await v1.app.savePaymentSettings({ inr: { upiVpa: v.upiVpa.trim(), upiName: upiNameOf(name) } });
-      }
+      const name = v.businessName.trim() || me?.org?.name || "";
+      if (!v.hasOrg) await v1.createOrg({ name, ...(v.brand && Object.keys(v.brand).length ? { brand: v.brand } : {}), ...(v.region ? { region: v.region } : {}) });
+      const saved = v.hasOrg ? me?.org?.payments : undefined;
+      const upiVpa = v.upiVpa?.trim();
+      if (upiVpa && (saved ? saved.inr.enabled && !saved.inr.upiVpa : v.region === "IN")) await v1.app.savePaymentSettings({ inr: { upiVpa, upiName: upiNameOf(name, upiVpa) } });
       return v1.app.createProduct(v.body);
     },
     onSettled: () => {

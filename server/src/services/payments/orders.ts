@@ -139,6 +139,23 @@ function notifyPayload(deps: PaymentDeps, o: OrderRow, extra: Record<string, unk
 
 /* ---------------------------------------------------------------- the buyer's side */
 
+/**
+ * The buyer may still pay an order another way (the other currency, or USDC) only while nothing on it was reported or
+ * paid and no gateway checkout was opened: a gateway link stays payable, so the same offer could be paid twice.
+ */
+function assertBuyerCanSwitch(reqs: RequestRow[]) {
+  if (reqs.some((r) => r.status === "reported" || r.status === "paid")) throw new HttpError(409, "A payment on this offer was already reported or confirmed to the seller, so it cannot be paid another way.");
+  if (reqs.some((r) => r.gatewayLinkId)) throw new HttpError(409, "You already started paying this offer on the seller's payment page, so it cannot be paid another way. Finish that payment, or ask the seller to cancel the order.");
+}
+
+/** The buyer pays an offer in USDC instead: its direct order, if any, is cancelled, unless the buyer already started paying it. */
+export async function cancelDirectOrderForUsdc(deps: PaymentDeps, orgId: string, quoteId: string) {
+  const direct = await deps.store.orderByQuote(quoteId);
+  if (!direct || direct.status === "cancelled") return;
+  assertBuyerCanSwitch(await deps.store.requests(direct.id));
+  await cancelOrder(deps, orgId, direct.id, { kind: "system" }, { reason: "The buyer chose to pay in USDC instead." });
+}
+
 /** What a quote's page offers besides USDC: the methods the seller takes and the direct order already made, if any. */
 export async function quotePaymentOptions(deps: PaymentDeps, orgId: string, quoteId: string) {
   const org = await loadOrg(deps, orgId);
@@ -178,8 +195,7 @@ export async function createDirectOrder(deps: PaymentDeps, quoteId: string, body
 
   if (existing) {
     const reqs = await deps.store.requests(existing.id);
-    if (reqs.some((r) => r.status === "reported" || r.status === "paid")) throw new HttpError(409, "A payment on this order was already reported or confirmed, so its currency cannot change.");
-    if (reqs.some((r) => r.gatewayLinkId)) throw new HttpError(409, "A payment link was already opened for this order, so its currency cannot change.");
+    assertBuyerCanSwitch(reqs);
     for (const r of reqs.filter((x) => x.status === "open")) await deps.store.updateRequest(r.id, ["open"], { status: "cancelled" });
     const seq = Math.max(0, ...reqs.map((r) => r.seq)) + 1;
     const req = newRequest(deps, existing, seq, first.kind, currency, first.amount);

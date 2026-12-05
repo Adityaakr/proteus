@@ -12,7 +12,7 @@ import { HttpError } from "../src/lib/http";
 import type { PaymentDeps } from "../src/services/payments/deps";
 import { cashfree, razorpay, type FetchLike, type GatewayCreds } from "../src/services/payments/gateways";
 import { acceptedMethods, applyPaymentsPatch, defaultPayments, paymentsOf, parseUpiVpa } from "../src/services/payments/methods";
-import { applyGatewayWebhook, buyerOrderView, cancelOrder, confirmPayment, createDirectOrder, firstAmount, gatewayCheckout, rejectReport, reportPayment, requestBalance, sellerOrderView, sellerOrders } from "../src/services/payments/orders";
+import { applyGatewayWebhook, buyerOrderView, cancelDirectOrderForUsdc, cancelOrder, confirmPayment, createDirectOrder, firstAmount, gatewayCheckout, rejectReport, reportPayment, requestBalance, sellerOrderView, sellerOrders } from "../src/services/payments/orders";
 import { connectGateway, paymentSettingsView, savePaymentSettings } from "../src/services/payments/settings";
 import { memoryPaymentStore, memorySealer, type OrgRow, type QuoteRow } from "../src/services/payments/store";
 import { newPaymentReference, parseBuyerReference, parseUpiLink, upiLink } from "../src/services/payments/upi";
@@ -336,6 +336,20 @@ describe("the seller's own Razorpay account", () => {
     Object.assign(s.store.data.requests[0]!, { status: "paid" });
     expect(await sellerOrderView(s.deps, "org_1", o.id)).toMatchObject({ paid: "0" });
     expect((await sellerOrders(s.deps, "org_1")).orders[0]).toMatchObject({ paid: "0" });
+  });
+
+  it("an offer whose gateway checkout is open cannot be paid in USDC instead; one with no checkout yet can", async () => {
+    const s = await connected();
+    const view = await createDirectOrder(s.deps, "q_1", { currency: "INR", buyer: { name: "Asha Rao" } });
+    await gatewayCheckout(s.deps, view.id, view.requests[0]!.id, { provider: "razorpay" });
+    expect(await status(cancelDirectOrderForUsdc(s.deps, "org_1", "q_1"))).toBe(409);
+    expect(s.store.data.orders[0]).toMatchObject({ status: "awaiting_payment", currency: "INR" });
+    expect(s.store.data.requests[0]).toMatchObject({ status: "open" });
+
+    const fresh = setup();
+    await createDirectOrder(fresh.deps, "q_1", { currency: "INR", buyer: { name: "Asha Rao" } });
+    await cancelDirectOrderForUsdc(fresh.deps, "org_1", "q_1");
+    expect(fresh.store.data.orders[0]).toMatchObject({ status: "cancelled" });
   });
 
   it("Cashfree links need the buyer's phone and use the sandbox on the test site", async () => {

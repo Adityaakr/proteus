@@ -15,7 +15,7 @@ import { ensurePolicyCommit, publishPolicyCommit } from "./policy-commit";
 import { loadNegotiation, reviveCandidate, toOffer } from "./negotiation";
 import { enqueue } from "./notify";
 import { dbPaymentDeps } from "./payments/deps";
-import { cancelOrder, quotePaymentOptions } from "./payments/orders";
+import { cancelDirectOrderForUsdc, quotePaymentOptions } from "./payments/orders";
 
 /**
  * A quote freezes one candidate (with its cost/policy versions) and the buyer-visible terms.
@@ -255,14 +255,7 @@ export async function acceptQuote(quoteId: string, buyer: Address, buyerSignatur
   const signer = await orgSignerAccount(lp.org.id);
   if (signer.address.toLowerCase() !== terms.seller.toLowerCase()) throw new HttpError(500, "seller signer mismatch; the org signer changed after the quote was issued");
   const sellerSignature = await signer.signTypedData({ domain: domain(env.CHAIN_ID, escrow), types: TERMS_TYPES, primaryType: "Terms", message: terms });
-  // The buyer started a direct (rupee) order for this offer but now pays in USDC: cancel it, unless a payment on it was
-  // reported or confirmed meanwhile, so the same offer is never paid twice.
-  const direct = await deps.store.orderByQuote(quoteId);
-  if (direct && direct.status !== "cancelled") {
-    const reqs = await deps.store.requests(direct.id);
-    if (reqs.some((r) => r.status === "reported" || r.status === "paid")) throw new HttpError(409, "This offer is already being paid directly to the seller.");
-    await cancelOrder(deps, q.orgId, direct.id, { kind: "system" }, { reason: "The buyer chose to pay in USDC instead." });
-  }
+  await cancelDirectOrderForUsdc(deps, q.orgId, quoteId);
 
   const dealId = id("deal");
   await db.transaction(async (tx) => {
