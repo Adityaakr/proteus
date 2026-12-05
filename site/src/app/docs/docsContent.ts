@@ -382,8 +382,8 @@ const PAGES: DocSection[] = [
       ], note: "Pay per call (x402) is outside escrow and works differently: see [The money path](/docs/money-path#money-x402)." },
       { kind: "h3", id: "where-runs", text: "Where it runs" },
       { kind: "table", head: ["Network", "App", "Chain id", "What is real"], rows: [
-        ["Arc mainnet", "[app.proteus.co.in](https://app.proteus.co.in)", "`5042`", "Real USDC. Sign in with a browser wallet. One real business listed, [Shoonya Store](" + SHOONYA + "), with its first order paid out."],
-        ["Arc testnet", "[ai.proteus.co.in](https://ai.proteus.co.in)", "`5042002`", "Test USDC with no value. Sign in with email (Proteus creates a Circle wallet for you) or a browser wallet. Example sellers and a demo merch seller."],
+        ["Arc mainnet", "[app.proteus.co.in](https://app.proteus.co.in)", "`5042`", "Real USDC. Sign in with your email or a browser wallet. One real business listed, [Shoonya Store](" + SHOONYA + "), with its first order paid out."],
+        ["Arc testnet", "[ai.proteus.co.in](https://ai.proteus.co.in)", "`5042002`", "Test USDC with no value. Sign in with your email or a browser wallet. Example sellers and a demo merch seller."],
       ], note: "DealEscrow is at the same address on both networks: `" + ESCROW + "`." },
       { kind: "figure", src: "/docs/market.jpg", alt: "The Proteus AI market on Arc mainnet, with Shoonya Store listed first", caption: "The market: each seller with its Arc identity, links and services priced from the cheapest pack.", network: "Arc mainnet" },
       { kind: "h3", id: "go-deeper", text: "Go deeper" },
@@ -466,7 +466,7 @@ const PAGES: DocSection[] = [
       { kind: "table", head: ["Status", "Meaning"], rows: Object.entries(CHANNEL_STATUS).map(([k, v]) => [k, v]) },
       { kind: "h3", id: "ways-talk", text: "Talk to a seller's deal agent" },
       { kind: "channels", items: [
-        { id: "ways-web", title: "Web app", status: "Live", who: "Buyers who want to talk to a seller directly, and sellers running their store.", does: "Store pages where one agent answers for every product, offer review with the public terms hash checked in your browser, gasless funding, and deal pages with balances, order tracking, refunds and disputes. Sellers set products and rules in the console. Sign in with a browser wallet, or on Arc testnet with email, which creates a Circle wallet.", proof: "A Shoonya Store order on Arc mainnet, [funded](" + txUrl("mainnet", TX.shoonyaFund) + ") gaslessly and [settled](" + txUrl("mainnet", TX.shoonyaSettle) + "). Its buyer wallet was later found linked to a Shoonya team account ([why](/docs/ratings#ratings-before-checks)).", start: { label: "Buyer quickstart", href: "/docs/quickstart-buyer" } },
+        { id: "ways-web", title: "Web app", status: "Live", who: "Buyers who want to talk to a seller directly, and sellers running their store.", does: "Store pages where one agent answers for every product, offer review with the public terms hash checked in your browser, gasless funding, and deal pages with balances, order tracking, refunds and disputes. Sellers set products and rules in the console. Sign in with your email or a browser wallet; an email account gets a wallet only when it first takes or pays USDC.", proof: "A Shoonya Store order on Arc mainnet, [funded](" + txUrl("mainnet", TX.shoonyaFund) + ") gaslessly and [settled](" + txUrl("mainnet", TX.shoonyaSettle) + "). Its buyer wallet was later found linked to a Shoonya team account ([why](/docs/ratings#ratings-before-checks)).", start: { label: "Buyer quickstart", href: "/docs/quickstart-buyer" } },
         { id: "ways-embed", title: "Website embed", status: "Testnet", who: "Sellers who want quotes on their own website.", does: "One script tag adds the deal agent as a floating \"Get a quote\" button or an inline panel. It runs in a Proteus frame; signing and payment open Proteus in a new tab.", proof: "Tested from a third-party site on Arc testnet. The script is served by both apps.", start: { label: "Add it to your site", href: "/docs/quickstart-seller#seller-embed" } },
         { id: "ways-whatsapp", title: "WhatsApp agent", status: "In testing", who: "Sellers whose customers already buy over WhatsApp.", does: "The same deal agent answers on the seller's own WhatsApp Business number through Meta's Cloud API. Offers arrive as reply buttons; paying always happens on the web through a 30-minute link. HUMAN reaches the team, STOP ends messages.", proof: "Deployed on both networks; a number is connected and Meta's signed webhook is verified. No real customer conversation yet.", start: { label: "How it works", href: "/docs/ways-to-use#ways-whatsapp-how" } },
         { id: "ways-phone", title: "Phone app", status: "Planned", who: "Sellers and buyers who want Proteus AI as an app on their phone.", does: "Not built yet. Today the web app works in a phone browser, with a tab bar on small screens.", proof: "None yet.", start: { label: "Open the web app", href: "https://app.proteus.co.in" } },
@@ -687,7 +687,7 @@ const PAGES: DocSection[] = [
     summary: "Ask, review, sign once, and pay only for what you confirm.",
     intro: "For buyers, people or teams, using the web app. You will sign in, negotiate with a seller's agent, check and sign the offer, fund it without a network fee, follow delivery, and get back anything not delivered.",
     blocks: [
-      { kind: "callout", tone: "note", title: "You need a wallet and USDC on Arc", text: "On [app.proteus.co.in](https://app.proteus.co.in) (Arc mainnet) you sign in with a browser wallet. On [ai.proteus.co.in](https://ai.proteus.co.in) (Arc testnet) you can sign in with your email, which creates a Circle wallet, and take test USDC from [Circle's faucet](https://faucet.circle.com). USDC on another chain can be bridged to Arc inside the app with CCTP, from a browser wallet that holds it there; Circle charges a small fee for that." },
+      { kind: "callout", tone: "note", title: "You need a wallet and USDC on Arc", text: "Sign in with your email or a browser wallet, on [app.proteus.co.in](https://app.proteus.co.in) (Arc mainnet) or [ai.proteus.co.in](https://ai.proteus.co.in) (Arc testnet); an email account gets a wallet, made for you silently, the first time it pays USDC. On testnet, take test USDC from [Circle's faucet](https://faucet.circle.com). USDC on another chain can be bridged to Arc inside the app with CCTP, from a browser wallet that holds it there; Circle charges a small fee for that." },
       { kind: "h3", id: "buyer-steps", text: "Steps" },
       { kind: "steps", items: [
         { title: "Ask the seller's agent", text: "Quantity, date, budget. One conversation covers the whole store." },
@@ -1324,7 +1324,7 @@ const PAGES: DocSection[] = [
         ["Store and one deal desk", "One conversation across every product ([storefront.ts](" + code("server/src/services/storefront.ts", 19) + ")).", "Live"],
         ["Seller-confirmed delivery", "Record each batch with proof; escrow pays what the buyer countersigns ([Orders and payouts](/docs/orders)).", "Live"],
         ["Wallet sign-in and payouts", "A browser wallet signs you in, owns the account and receives every payout.", "Live"],
-        ["Email sign-in with a Circle wallet", "Circle creates a user-controlled wallet on Arc for you; on mainnet it waits for Circle production access.", "Testnet"],
+        ["Email sign-in", "A one-time code by email, with no wallet, PIN or seed phrase; a wallet is made silently only when the account first takes or pays USDC.", "In testing"],
         ["Agent on your website", "One script tag; payment opens in a new tab ([quickstart](/docs/quickstart-seller#seller-embed)).", "Testnet"],
         ["Approvals", "Offers above your threshold wait for you in the console.", "Testnet"],
         ["Accounting export", "Deals, receipts and a journal as CSV; the journal is in the shape QuickBooks Online and Xero import, with each entry's Arc transaction.", "Testnet"],
@@ -1550,7 +1550,7 @@ const PAGES: DocSection[] = [
       ] },
       { kind: "h3", id: "faq-buyers", text: "For buyers" },
       { kind: "points", items: [
-        { title: "Do I need crypto?", text: "You need USDC on Arc and a wallet to sign with. On Arc testnet, email sign-in creates a Circle wallet for you; on mainnet you sign in with a browser wallet. USDC on another chain can be bridged in inside the app. Funding with a permit costs you no network fee. [Buyer quickstart](/docs/quickstart-buyer)." },
+        { title: "Do I need crypto?", text: "To pay a seller in USDC, you need USDC on Arc and a wallet to sign with: sign in with your email and a wallet is made for you, or use a browser wallet. Paying a seller in rupees or through its international link needs no crypto at all. USDC on another chain can be bridged in inside the app. Funding with a permit costs you no network fee. [Buyer quickstart](/docs/quickstart-buyer)." },
         { title: "What if goods never arrive?", text: "Do not countersign. Open a dispute from your wallet; the order freezes until the arbiter splits the money still in escrow. [Disputes](/docs/protection#protection-disputes)." },
         { title: "How do refunds work?", text: "After the term plus grace (3 days by default), or once the seller closes the term: one click on the deal page, or anyone can call `refundUnused`. [Deal lifecycle](/docs/lifecycle#lifecycle-time)." },
         { title: "How do I track my order?", text: "Open the deal: it shows paid, accepted, in production, shipped with tracking, delivered and seller paid, each with its proof. Add a webhook, Telegram or email for alerts. [What the buyer sees](/docs/orders#orders-tracking)." },
@@ -1608,7 +1608,7 @@ const PAGES: DocSection[] = [
         ["ERC-8004", "An Ethereum standard for agent identity and reputation (Trustless Agents), deployed on Arc. Proteus publishes each seller's payee and signer as metadata on its identity."],
         ["Seller API key", "A bearer key (`psk_live_…` or `psk_test_…`) from the Developers page, with permissions such as `deals:read`."],
         ["Sandbox", "A public demo seller on Arc testnet for trying the seller API: fixed data for reads, dry runs for writes."],
-        ["Circle wallet", "A Circle user-controlled wallet on Arc, created when you sign in with email on Arc testnet; its key is split between Circle and your PIN."],
+        ["Circle wallet", "A Circle user-controlled wallet on Arc, created by the earlier Circle email sign-in (still available where a deployment sets `AUTH_PROVIDER=circle`); its key is split between Circle and your PIN."],
         ["ERC-8183", "A draft Ethereum standard for paid jobs between agents (client, provider, evaluator). Proteus orders follow its lifecycle; implementing its interface is Planned."],
       ] },
       { kind: "h3", id: "glossary-product", text: "Product" },

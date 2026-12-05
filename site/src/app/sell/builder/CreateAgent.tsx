@@ -766,6 +766,7 @@ function PublishCard({ view, setView, tested }: { view: BuilderImport; setView: 
 
 function Done({ view }: { view: BuilderImport }) {
   const p = view.published!;
+  const payments = useMe().me?.org?.payments;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const mcp = JSON.stringify({ mcpServers: { proteus: { command: "pnpm", args: ["--dir", "/path/to/proteus/packages/mcp", "exec", "tsx", "src/index.ts"], env: { PROTEUS_API_URL: origin, PROTEUS_MAX_PREPAID_USDC: "50" } } } }, null, 2);
   return (

@@ -6,7 +6,7 @@ _Ask, review, sign once, and pay only for what you confirm._
 
 For buyers, people or teams, using the web app. You will sign in, negotiate with a seller's agent, check and sign the offer, fund it without a network fee, follow delivery, and get back anything not delivered.
 
-> **You need a wallet and USDC on Arc:** On [app.proteus.co.in](https://app.proteus.co.in) (Arc mainnet) you sign in with a browser wallet. On [ai.proteus.co.in](https://ai.proteus.co.in) (Arc testnet) you can sign in with your email, which creates a Circle wallet, and take test USDC from [Circle's faucet](https://faucet.circle.com). USDC on another chain can be bridged to Arc inside the app with CCTP, from a browser wallet that holds it there; Circle charges a small fee for that.
+> **You need a wallet and USDC on Arc:** Sign in with your email or a browser wallet, on [app.proteus.co.in](https://app.proteus.co.in) (Arc mainnet) or [ai.proteus.co.in](https://ai.proteus.co.in) (Arc testnet); an email account gets a wallet, made for you silently, the first time it pays USDC. On testnet, take test USDC from [Circle's faucet](https://faucet.circle.com). USDC on another chain can be bridged to Arc inside the app with CCTP, from a browser wallet that holds it there; Circle charges a small fee for that.
 
 <a id="buyer-steps"></a>
 

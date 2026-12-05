@@ -32,7 +32,7 @@ Buyers reach the same deal agent from the web app, a seller's website embed, the
 #### Web app · Live
 
 - **For:** Buyers who want to talk to a seller directly, and sellers running their store.
-- **Does:** Store pages where one agent answers for every product, offer review with the public terms hash checked in your browser, gasless funding, and deal pages with balances, order tracking, refunds and disputes. Sellers set products and rules in the console. Sign in with a browser wallet, or on Arc testnet with email, which creates a Circle wallet.
+- **Does:** Store pages where one agent answers for every product, offer review with the public terms hash checked in your browser, gasless funding, and deal pages with balances, order tracking, refunds and disputes. Sellers set products and rules in the console. Sign in with your email or a browser wallet; an email account gets a wallet only when it first takes or pays USDC.
 - **Proof:** A Shoonya Store order on Arc mainnet, [funded](https://explorer.arc.io/tx/0x9145fb235f7c00e625ccb91e3a8a817dcf3cd0b1ee4265fd5697cf79cb1b62a7) gaslessly and [settled](https://explorer.arc.io/tx/0x852725276799255fa7425be9aafcd2296828a0a9553e3e2b9394104fcbad5542). Its buyer wallet was later found linked to a Shoonya team account ([why](https://app.proteus.co.in/docs/ratings#ratings-before-checks)).
 - **Start:** [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer)
 

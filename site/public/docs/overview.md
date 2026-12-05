@@ -74,8 +74,8 @@ _Pay per call (x402) is outside escrow and works differently: see [The money pat
 
 | Network | App | Chain id | What is real |
 |---|---|---|---|
-| Arc mainnet | [app.proteus.co.in](https://app.proteus.co.in) | `5042` | Real USDC. Sign in with a browser wallet. One real business listed, [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e), with its first order paid out. |
-| Arc testnet | [ai.proteus.co.in](https://ai.proteus.co.in) | `5042002` | Test USDC with no value. Sign in with email (Proteus creates a Circle wallet for you) or a browser wallet. Example sellers and a demo merch seller. |
+| Arc mainnet | [app.proteus.co.in](https://app.proteus.co.in) | `5042` | Real USDC. Sign in with your email or a browser wallet. One real business listed, [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e), with its first order paid out. |
+| Arc testnet | [ai.proteus.co.in](https://ai.proteus.co.in) | `5042002` | Test USDC with no value. Sign in with your email or a browser wallet. Example sellers and a demo merch seller. |
 
 _DealEscrow is at the same address on both networks: `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`._
 

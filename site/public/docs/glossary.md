@@ -40,7 +40,7 @@ For anyone meeting a term for the first time. Terms are grouped by where they co
 | ERC-8004 | An Ethereum standard for agent identity and reputation (Trustless Agents), deployed on Arc. Proteus publishes each seller's payee and signer as metadata on its identity. |
 | Seller API key | A bearer key (`psk_live_…` or `psk_test_…`) from the Developers page, with permissions such as `deals:read`. |
 | Sandbox | A public demo seller on Arc testnet for trying the seller API: fixed data for reads, dry runs for writes. |
-| Circle wallet | A Circle user-controlled wallet on Arc, created when you sign in with email on Arc testnet; its key is split between Circle and your PIN. |
+| Circle wallet | A Circle user-controlled wallet on Arc, created by the earlier Circle email sign-in (still available where a deployment sets `AUTH_PROVIDER=circle`); its key is split between Circle and your PIN. |
 | ERC-8183 | A draft Ethereum standard for paid jobs between agents (client, provider, evaluator). Proteus orders follow its lifecycle; implementing its interface is Planned. |
 
 <a id="glossary-product"></a>

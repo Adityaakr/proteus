@@ -23,7 +23,7 @@ For sellers, buyers and agent builders who want a quick answer. Each answer link
 
 ### For buyers
 
-- **Do I need crypto?** You need USDC on Arc and a wallet to sign with. On Arc testnet, email sign-in creates a Circle wallet for you; on mainnet you sign in with a browser wallet. USDC on another chain can be bridged in inside the app. Funding with a permit costs you no network fee. [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer).
+- **Do I need crypto?** To pay a seller in USDC, you need USDC on Arc and a wallet to sign with: sign in with your email and a wallet is made for you, or use a browser wallet. Paying a seller in rupees or through its international link needs no crypto at all. USDC on another chain can be bridged in inside the app. Funding with a permit costs you no network fee. [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer).
 - **What if goods never arrive?** Do not countersign. Open a dispute from your wallet; the order freezes until the arbiter splits the money still in escrow. [Disputes](https://app.proteus.co.in/docs/protection#protection-disputes).
 - **How do refunds work?** After the term plus grace (3 days by default), or once the seller closes the term: one click on the deal page, or anyone can call `refundUnused`. [Deal lifecycle](https://app.proteus.co.in/docs/lifecycle#lifecycle-time).
 - **How do I track my order?** Open the deal: it shows paid, accepted, in production, shipped with tracking, delivered and seller paid, each with its proof. Add a webhook, Telegram or email for alerts. [What the buyer sees](https://app.proteus.co.in/docs/orders#orders-tracking).

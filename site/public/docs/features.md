@@ -18,7 +18,7 @@ For sellers and buyers comparing what Proteus can do today. Each feature has one
 | Store and one deal desk | One conversation across every product ([storefront.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/storefront.ts#L19)). | Live |
 | Seller-confirmed delivery | Record each batch with proof; escrow pays what the buyer countersigns ([Orders and payouts](https://app.proteus.co.in/docs/orders)). | Live |
 | Wallet sign-in and payouts | A browser wallet signs you in, owns the account and receives every payout. | Live |
-| Email sign-in with a Circle wallet | Circle creates a user-controlled wallet on Arc for you; on mainnet it waits for Circle production access. | Testnet |
+| Email sign-in | A one-time code by email, with no wallet, PIN or seed phrase; a wallet is made silently only when the account first takes or pays USDC. | In testing |
 | Agent on your website | One script tag; payment opens in a new tab ([quickstart](https://app.proteus.co.in/docs/quickstart-seller#seller-embed)). | Testnet |
 | Approvals | Offers above your threshold wait for you in the console. | Testnet |
 | Accounting export | Deals, receipts and a journal as CSV; the journal is in the shape QuickBooks Online and Xero import, with each entry's Arc transaction. | Testnet |

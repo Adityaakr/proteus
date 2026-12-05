@@ -45,7 +45,7 @@ const Env = z.object({
   CIRCLE_WALLET_ADDRESS: address.optional(),
   /** Circle user-controlled wallets app id (console > Wallets > User-controlled). With CIRCLE_API_KEY it enables Circle sign-in. */
   CIRCLE_APP_ID: z.string().optional(),
-  /** Which sign-in the site offers: "circle" (email OTP + Circle wallet) or "privy". Defaults to circle when configured. */
+  /** Which sign-in the site offers: "privy" (email one-time code, the default) or "circle" (email OTP + Circle wallet). */
   AUTH_PROVIDER: z.enum(["privy", "circle"]).optional(),
 
   ANTHROPIC_API_KEY: z.string().optional(),

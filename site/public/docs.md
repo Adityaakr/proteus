@@ -78,8 +78,8 @@ _Pay per call (x402) is outside escrow and works differently: see [The money pat
 
 | Network | App | Chain id | What is real |
 |---|---|---|---|
-| Arc mainnet | [app.proteus.co.in](https://app.proteus.co.in) | `5042` | Real USDC. Sign in with a browser wallet. One real business listed, [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e), with its first order paid out. |
-| Arc testnet | [ai.proteus.co.in](https://ai.proteus.co.in) | `5042002` | Test USDC with no value. Sign in with email (Proteus creates a Circle wallet for you) or a browser wallet. Example sellers and a demo merch seller. |
+| Arc mainnet | [app.proteus.co.in](https://app.proteus.co.in) | `5042` | Real USDC. Sign in with your email or a browser wallet. One real business listed, [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e), with its first order paid out. |
+| Arc testnet | [ai.proteus.co.in](https://ai.proteus.co.in) | `5042002` | Test USDC with no value. Sign in with your email or a browser wallet. Example sellers and a demo merch seller. |
 
 _DealEscrow is at the same address on both networks: `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`._
 
@@ -189,7 +189,7 @@ For sellers and buyers comparing what Proteus can do today. Each feature has one
 | Store and one deal desk | One conversation across every product ([storefront.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/storefront.ts#L19)). | Live |
 | Seller-confirmed delivery | Record each batch with proof; escrow pays what the buyer countersigns ([Orders and payouts](https://app.proteus.co.in/docs/orders)). | Live |
 | Wallet sign-in and payouts | A browser wallet signs you in, owns the account and receives every payout. | Live |
-| Email sign-in with a Circle wallet | Circle creates a user-controlled wallet on Arc for you; on mainnet it waits for Circle production access. | Testnet |
+| Email sign-in | A one-time code by email, with no wallet, PIN or seed phrase; a wallet is made silently only when the account first takes or pays USDC. | In testing |
 | Agent on your website | One script tag; payment opens in a new tab ([quickstart](https://app.proteus.co.in/docs/quickstart-seller#seller-embed)). | Testnet |
 | Approvals | Offers above your threshold wait for you in the console. | Testnet |
 | Accounting export | Deals, receipts and a journal as CSV; the journal is in the shape QuickBooks Online and Xero import, with each entry's Arc transaction. | Testnet |
@@ -254,7 +254,7 @@ Buyers reach the same deal agent from the web app, a seller's website embed, the
 #### Web app · Live
 
 - **For:** Buyers who want to talk to a seller directly, and sellers running their store.
-- **Does:** Store pages where one agent answers for every product, offer review with the public terms hash checked in your browser, gasless funding, and deal pages with balances, order tracking, refunds and disputes. Sellers set products and rules in the console. Sign in with a browser wallet, or on Arc testnet with email, which creates a Circle wallet.
+- **Does:** Store pages where one agent answers for every product, offer review with the public terms hash checked in your browser, gasless funding, and deal pages with balances, order tracking, refunds and disputes. Sellers set products and rules in the console. Sign in with your email or a browser wallet; an email account gets a wallet only when it first takes or pays USDC.
 - **Proof:** A Shoonya Store order on Arc mainnet, [funded](https://explorer.arc.io/tx/0x9145fb235f7c00e625ccb91e3a8a817dcf3cd0b1ee4265fd5697cf79cb1b62a7) gaslessly and [settled](https://explorer.arc.io/tx/0x852725276799255fa7425be9aafcd2296828a0a9553e3e2b9394104fcbad5542). Its buyer wallet was later found linked to a Shoonya team account ([why](https://app.proteus.co.in/docs/ratings#ratings-before-checks)).
 - **Start:** [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer)
 
@@ -440,7 +440,7 @@ For sellers, buyers and agent builders who want a quick answer. Each answer link
 
 ### For buyers
 
-- **Do I need crypto?** You need USDC on Arc and a wallet to sign with. On Arc testnet, email sign-in creates a Circle wallet for you; on mainnet you sign in with a browser wallet. USDC on another chain can be bridged in inside the app. Funding with a permit costs you no network fee. [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer).
+- **Do I need crypto?** To pay a seller in USDC, you need USDC on Arc and a wallet to sign with: sign in with your email and a wallet is made for you, or use a browser wallet. Paying a seller in rupees or through its international link needs no crypto at all. USDC on another chain can be bridged in inside the app. Funding with a permit costs you no network fee. [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer).
 - **What if goods never arrive?** Do not countersign. Open a dispute from your wallet; the order freezes until the arbiter splits the money still in escrow. [Disputes](https://app.proteus.co.in/docs/protection#protection-disputes).
 - **How do refunds work?** After the term plus grace (3 days by default), or once the seller closes the term: one click on the deal page, or anyone can call `refundUnused`. [Deal lifecycle](https://app.proteus.co.in/docs/lifecycle#lifecycle-time).
 - **How do I track my order?** Open the deal: it shows paid, accepted, in production, shipped with tracking, delivered and seller paid, each with its proof. Add a webhook, Telegram or email for alerts. [What the buyer sees](https://app.proteus.co.in/docs/orders#orders-tracking).
@@ -593,7 +593,7 @@ _Ask, review, sign once, and pay only for what you confirm._
 
 For buyers, people or teams, using the web app. You will sign in, negotiate with a seller's agent, check and sign the offer, fund it without a network fee, follow delivery, and get back anything not delivered.
 
-> **You need a wallet and USDC on Arc:** On [app.proteus.co.in](https://app.proteus.co.in) (Arc mainnet) you sign in with a browser wallet. On [ai.proteus.co.in](https://ai.proteus.co.in) (Arc testnet) you can sign in with your email, which creates a Circle wallet, and take test USDC from [Circle's faucet](https://faucet.circle.com). USDC on another chain can be bridged to Arc inside the app with CCTP, from a browser wallet that holds it there; Circle charges a small fee for that.
+> **You need a wallet and USDC on Arc:** Sign in with your email or a browser wallet, on [app.proteus.co.in](https://app.proteus.co.in) (Arc mainnet) or [ai.proteus.co.in](https://ai.proteus.co.in) (Arc testnet); an email account gets a wallet, made for you silently, the first time it pays USDC. On testnet, take test USDC from [Circle's faucet](https://faucet.circle.com). USDC on another chain can be bridged to Arc inside the app with CCTP, from a browser wallet that holds it there; Circle charges a small fee for that.
 
 <a id="buyer-steps"></a>
 
@@ -3301,7 +3301,7 @@ For anyone meeting a term for the first time. Terms are grouped by where they co
 | ERC-8004 | An Ethereum standard for agent identity and reputation (Trustless Agents), deployed on Arc. Proteus publishes each seller's payee and signer as metadata on its identity. |
 | Seller API key | A bearer key (`psk_live_…` or `psk_test_…`) from the Developers page, with permissions such as `deals:read`. |
 | Sandbox | A public demo seller on Arc testnet for trying the seller API: fixed data for reads, dry runs for writes. |
-| Circle wallet | A Circle user-controlled wallet on Arc, created when you sign in with email on Arc testnet; its key is split between Circle and your PIN. |
+| Circle wallet | A Circle user-controlled wallet on Arc, created by the earlier Circle email sign-in (still available where a deployment sets `AUTH_PROVIDER=circle`); its key is split between Circle and your PIN. |
 | ERC-8183 | A draft Ethereum standard for paid jobs between agents (client, provider, evaluator). Proteus orders follow its lifecycle; implementing its interface is Planned. |
 
 <a id="glossary-product"></a>
