@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { verifyTypedData, type Address, type Hex } from "viem";
-import { ARC_NETWORK_NAMES, TERMS_TYPES, agentRegistryId, applyFx, candidateIdFor, checkoutLine, domain, expiredOffer, expiryText, lapsedOffer, hashTerms, localPriceJson, policyRegistryFor, productIdHash, publicTermsHash, reviveConcession, reviveLocalPrice, toPublicCandidate, type Terms } from "@proteus/domain";
+import { ARC_NETWORK_NAMES, TERMS_TYPES, agentRegistryId, applyFx, candidateIdFor, checkoutLine, domain, expiredOffer, expiryText, lapsedOffer, offerDeadline, hashTerms, localPriceJson, policyRegistryFor, productIdHash, publicTermsHash, reviveConcession, reviveLocalPrice, toPublicCandidate, type Terms } from "@proteus/domain";
 import { escrowAddress, usdcAddress } from "../chain/client";
 import { orgSignerAccount } from "../chain/signer";
 import { db, schema } from "../db";
@@ -89,6 +89,11 @@ export async function createQuote(negId: string, candidateId: string) {
   if (gone !== undefined) throw new HttpError(409, lapsedMessage(gone));
   if (!c) throw new HttpError(404, "candidate not found");
   if (c.status === "rejected") throw new HttpError(409, "candidate was rejected by policy", { reasons: toPublicCandidate(c).publicReasons });
+  // An agreed price below list stands only until its expiry (concession.ts); after that the buyer asks for a fresh one.
+  // Checked before anything else (an open quote is not reused for it either) and again just before the insert below.
+  const ectx = evaluationContext(lp);
+  const lapsedBefore = lapsedOffer(ectx, concession, c, Date.now());
+  if (lapsedBefore !== undefined) throw new HttpError(409, lapsedMessage(lapsedBefore));
   // Reuse an open quote for the same candidate if present.
   const [existing] = await db.select().from(schema.quotes).where(and(eq(schema.quotes.negotiationId, negId), eq(schema.quotes.candidateId, candidateId)));
   if (existing && ["draft", "approval_required", "approved"].includes(existing.status) && existing.expiresAt.getTime() > Date.now()) return quoteView(existing.id);
@@ -110,13 +115,16 @@ export async function createQuote(negId: string, candidateId: string) {
     registry: `eip155:${env.CHAIN_ID}:${policyRegistryFor(env.CHAIN_ID)}`,
     sellerAgent: lp.org.agentId ? { agentRegistry: agentRegistryId(env.CHAIN_ID), agentId: lp.org.agentId } : null,
   };
-  // An agreed price below list stands only until its expiry (concession.ts); after that the buyer asks for a fresh one.
-  // Checked last, after the awaited steps above, so an offer that lapses meanwhile is never quoted.
-  const lapsed = lapsedOffer(evaluationContext(lp), concession, c, Date.now());
+  // Again after the awaited steps above, so an offer that lapses meanwhile is never quoted.
+  const lapsed = lapsedOffer(ectx, concession, c, Date.now());
   if (lapsed !== undefined) throw new HttpError(409, lapsedMessage(lapsed));
   const quoteId = id("q");
   const dealIdOnchain = randomDealId();
-  const expiresAt = new Date(Date.now() + lp.policy.quoteTtlSeconds * 1000);
+  // A quote (and the terms it signs) never outlives the agreed price it freezes: it expires at the offer's deadline when
+  // that comes before the seller's quote TTL. List-price offers have no deadline.
+  const ttlEnd = Date.now() + lp.policy.quoteTtlSeconds * 1000;
+  const offerEnd = offerDeadline(concession, c.candidateId);
+  const expiresAt = new Date(offerEnd !== undefined && offerEnd < ttlEnd ? offerEnd : ttlEnd);
   const publicTerms = buildPublicTerms(lp, c, binding);
   // Terms hash placeholder until buyer address is known; stored for traceability of the frozen offer.
   await db.insert(schema.quotes).values({

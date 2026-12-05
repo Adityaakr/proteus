@@ -387,7 +387,7 @@ export function negotiationLines(m: PublicMove, unitLabel: string, view?: PriceV
       if (gives.length) lines.push(`To go further I would need something in return: ${giveOr}.`);
       break;
     case "final":
-      lines.push(`My best and final for ${qty(o)} is ${price(o)}, and it stands${until || " for now"}. After that I would need to quote again.`);
+      lines.push(`My best and final for ${qty(o)} is ${price(o)}${until ? `, and it stands${until}. After that I would need to quote again.` : "."}`);
       break;
     case "paused":
       lines.push(`I'll pause the price talk here. ${sentence(deal(o))} stands${until || " for now"}: accept it whenever you are ready, or come back with your order date and quantity and I will pick it up.`);

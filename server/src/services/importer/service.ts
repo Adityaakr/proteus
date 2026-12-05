@@ -506,9 +506,13 @@ export async function testNegotiation(userId: string, importId: string, body: { 
   // The order the buyer negotiates on, as a live chat picks it: the offer sized to the request, else the default size,
   // else the first offer. The script's requirement names that quantity, so the replies, the scripted prices and the
   // floor check are all about the same order.
-  const base = offers.find((c) => c.origins.includes("requested_units")) ?? offers.find((c) => c.units === n) ?? offers[0];
+  // When the opening already moved (the agent took a fair ask for the requested order), that offer is the order.
+  const requested = ext.requirements.desiredUnits;
+  const opened = first.move?.offer && first.move.offer.status !== "rejected" && (requested === undefined || first.move.offer.units === requested) ? first.move.offer : undefined;
+  const base = opened ?? offers.find((c) => c.origins.includes("requested_units")) ?? offers.find((c) => c.units === n) ?? offers[0];
   if (!base) return { product: { key: item.key, name: item.name, unitLabel: unit }, adapter: adapter.name, lines, check: { units: n.toString(), floorUsd: usdString(cost.floorUnitPrice!), listTotalUsd: "", lowestOfferUsd: "", rounds: [] }, note: "A dry run: nothing was stored, and buyers cannot see this product yet." };
   const qty = `${base.units.toLocaleString()} ${pluralUnit(unit)}`;
+  const baseList = listTotalFor(ctx, product.tiers.find((t) => t.id === base.tierId)!, base.units);
   const floorTotal = base.units * cost.floorUnitPrice!;
   const lowball = roundDown((floorTotal * 85n) / 100n);
   const firm = roundDown((floorTotal * 97n) / 100n);
@@ -549,12 +553,13 @@ export async function testNegotiation(userId: string, importId: string, body: { 
     check: {
       units: base.units.toString(),
       floorUsd: usdString(cost.floorUnitPrice!),
-      listTotalUsd: formatUsd(base.prepaidTotal),
+      listTotalUsd: formatUsd(baseList),
       lowestOfferUsd: lowest !== undefined ? formatUsd(lowest) : formatUsd(base.prepaidTotal),
       rounds: moves.map((m) => decisionOf(m)),
       // Seller-only checks: these name the seller's own floor and never reach a buyer.
       neverBelowFloor: offered.every((t) => t >= floorTotal),
-      openedAtList: base.prepaidTotal === listTotalFor(ctx, product.tiers.find((t) => t.id === base.tierId)!, base.units),
+      // The opening offered list (or took the buyer's own fair price, within acceptWithinBps of list): never the floor.
+      openedAtList: first.move ? first.move.reason === "opening" || first.move.reason === "fair_ask" : base.prepaidTotal === baseList,
       lowballRefused: body.counterUsd || !priced ? undefined : moves[0] !== undefined && moves[0].kind !== "accepted",
       heldWhenStalling: body.counterUsd ? undefined : moves.slice(2).some((m) => m.kind === "held" || m.kind === "final" || m.kind === "paused"),
     },

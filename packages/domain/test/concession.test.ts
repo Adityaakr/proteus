@@ -497,3 +497,45 @@ describe("reading a price: unit prices and sizes", () => {
     expect(readPriceAsk(huge, 100n, "tee")).toBeUndefined();
   });
 });
+
+describe("CodeRabbit round 2", () => {
+  it("reads a price per the product's proper plural unit as a unit price, and that plural as a quantity", () => {
+    expect(readPriceAsk("Can you do $7.50 per deliveries?", 100n, "delivery")).toMatchObject({ total: usd(750) });
+    expect(readPriceAsk("Can you do $7.50 per delivery?", 100n, "delivery")).toMatchObject({ total: usd(750) });
+    expect(readPriceAsk("We need 100 deliveries, can you do 900?", 100n, "delivery")).toMatchObject({ total: usd(900) });
+    expect(readPriceAsk("Can you do $500 per month?", 100n, "delivery")).toMatchObject({ total: usd(500) });
+  });
+
+  it("lets a stored final offer go once the seller's rules no longer allow it, and offers a price the new rules clear", () => {
+    const c = ctxWith({ negotiation: { maxRounds: 10 } });
+    const b = offerFor(c, 100n);
+    const req = { ...noReq, budget: usd(700) };
+    const t0 = ["We need 100 tees, budget $700."];
+    const r1 = round(c, b, emptyConcession(), t0, { total: usd(600) }, req);
+    const r2 = round(c, b, r1.state, [...t0, "$600."], { total: usd(600) }, req);
+    const r3 = round(c, b, r2.state, [...t0, "$600!"], { total: usd(600) }, req);
+    expect(r3.move.kind).toBe("final");
+    const finalTotal = r3.move.offer!.prepaidTotal;
+    // The seller raises the floor above that final price.
+    const raised = ctxWith({ negotiation: { maxRounds: 10 } }, { floorUnitPrice: 8_800_000n });
+    expect(finalTotal).toBeLessThan(880_000_000n);
+    const r4 = round(raised, b, r3.state, [...t0, "$600?"], { total: usd(600) }, req);
+    expect(r4.move.offer!.status).not.toBe("rejected");
+    expect(r4.move.offer!.prepaidTotal).toBeGreaterThanOrEqual(880_000_000n);
+    // Unchanged rules keep the final at its price.
+    const same = round(c, b, r3.state, [...t0, "$600?"], { total: usd(600) }, req);
+    expect(same.move.offer!.prepaidTotal).toBe(finalTotal);
+  });
+
+  it("states no deadline for a best and final offer at list, while still timing the stall", () => {
+    const b = offerFor(ctx, 10n);
+    const t0 = ["We need 10 tees."];
+    const r1 = round(ctx, b, emptyConcession(), [...t0, "Can you do $80?"], { total: usd(80) });
+    expect(r1.move).toMatchObject({ kind: "held", reason: "small_order" });
+    const r2 = round(ctx, b, r1.state, [...t0, "$80?"], { total: usd(80) });
+    expect(r2.move.kind).toBe("final");
+    expect(r2.move.offer!.prepaidTotal).toBe(usd(100));
+    expect(r2.move.expiresAt).toBeUndefined();
+    expect(r2.state.final?.expiresAt).toBe(NOW + 86_400_000);
+  });
+});

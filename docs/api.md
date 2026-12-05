@@ -137,9 +137,13 @@ reply is the policy's own sentence; a model only writes the conversation around 
   the one recorded, and repeating an offer never extends it. `POST /quotes` on it after that answers 409 "That offer
   stood until 5 Dec 2026, 12:00 UTC and has expired. Ask the agent for a fresh offer.", also when a later turn has
   taken the card off the table. A buyer who comes back and takes the same price again gets it for a fresh period. The
-  deadline is checked last, just before the quote is stored. A discounted agent price whose record is gone (the
-  negotiation keeps the latest 32) counts as expired. List-price offers do not expire this way, and an agent offer
-  priced under rules the seller has since changed is dropped from the table in favour of the fresh list option.
+  deadline is checked before any quote setup (an open quote is not reused after it) and again just before the quote is
+  stored, and a quote on such a price expires at the price's deadline when that comes before the seller's quote TTL, so
+  neither a quote nor its signed terms outlive the offer. A discounted agent price whose record is gone (the
+  negotiation keeps the latest 32) counts as expired. List-price offers do not expire this way: a best and final offer
+  at list states no deadline. An agent offer priced under rules the seller has since changed is dropped from the table
+  in favour of the fresh list option, and a stored best and final offer the current rules no longer allow gives way to
+  a price they do.
 - **The floor stays private.** Prompts carry only the public offers and the agent's stance, with no figure from the
   negotiation. On a price turn a model never states a price: every sentence it writes that carries a figure (digits,
   amounts or numbers in words, percentages, dates), talks about price, discounts, offers, budgets, limits or moving on

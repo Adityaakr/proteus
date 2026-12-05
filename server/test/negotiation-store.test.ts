@@ -166,4 +166,15 @@ describe("quoting a price the agent agreed", () => {
     const quote = await createQuote(negId, offer.candidateId);
     expect(quote).toBeDefined();
   });
+
+  it("never lets a quote outlive the offer it freezes, nor reuses one after the offer's deadline", async () => {
+    const { negId, offer } = await countered();
+    const deadline = now.getTime() + DAY; // offerTtlSeconds: 24h from the counter
+    vi.setSystemTime(now.getTime() + DAY / 2);
+    const quote = (await createQuote(negId, offer.candidateId)) as unknown as { id: string; expiresAt: Date | string };
+    // The seller's quote TTL (24h) would run to 36h; the quote stops at the offer's deadline instead.
+    expect(new Date(quote.expiresAt).getTime()).toBe(deadline);
+    vi.setSystemTime(deadline + 60_000);
+    await expect(createQuote(negId, offer.candidateId)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/has expired/) });
+  });
 });

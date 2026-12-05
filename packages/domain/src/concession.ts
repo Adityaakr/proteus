@@ -1,4 +1,4 @@
-import { type Micro } from "./money";
+import { pluralUnit, type Micro } from "./money";
 import { inrToUsdc, usdcToInr, type FxRate, type Paise } from "./fx";
 import { evaluate, getQuoteCandidates, listPriceForUnits, qualifyingTier, toPublicCandidate, type Candidate, type EvaluationContext, type Policy, type Product, type PublicCandidate, type Requirements, type RuleId, type Tier } from "./pricing";
 
@@ -205,11 +205,14 @@ export interface PriceAsk {
 }
 
 const AMOUNT = String.raw`(\d[\d,]*(?:\.\d+)?)(\s?k\b)?`;
-/** "each", "apiece", "a piece", or per / "/" followed by the unit or a generic unit word; never "per month" or "/year". */
-const perUnit = (unitLabel: string) => {
-  const unit = unitLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(String.raw`^\s*(?:each\b|apiece\b|a (?:piece|pc|unit)\b|(?:\/|per\b)\s*(?:an? |one )?(?:${unit}s?|units?|pieces?|pcs?|items?)\b)`, "i");
+/** The product's unit label as a regex alternative: singular, its "s" plural and its proper plural ("deliveries"). */
+const unitAlternatives = (unitLabel: string) => {
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [...new Set([`${esc(unitLabel)}s?`, esc(pluralUnit(unitLabel))])].join("|");
 };
+/** "each", "apiece", "a piece", or per / "/" followed by the unit or a generic unit word; never "per month" or "/year". */
+const perUnit = (unitLabel: string) =>
+  new RegExp(String.raw`^\s*(?:each\b|apiece\b|a (?:piece|pc|unit)\b|(?:\/|per\b)\s*(?:an? |one )?(?:${unitAlternatives(unitLabel)}|units?|pieces?|pcs?|items?)\b)`, "i");
 /** Words before an amount the buyer offers ("can you do $850"), ranked above budget words ("our budget is $1,000"). */
 const OFFER_WORD = /\b(?:do|take|accept|pay|offer|how about|meet (?:me|us) at|match|deal at)\s*$/i;
 const ASK_WORD = /\b(?:do|take|accept|pay|offer|at|for|how about|meet (?:me|us) at|match|deal at|quoted|max(?:imum)?|budget(?: is| of)?|only have|can spend|up to)\s*$/i;
@@ -226,7 +229,7 @@ const num = (s: string, k?: string) => {
  */
 export function readPriceAsk(text: string, units: bigint | undefined, unitLabel: string, currency: "USD" | "INR" = "USD"): PriceAsk | undefined {
   const pct = text.match(/\b(\d{1,2}(?:\.\d+)?)\s?(?:%|percent)\s*(?:off|discount|lower|less|cheaper)/i);
-  const unitWords = new RegExp(String.raw`^\s*(?:${unitLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?|units?|pcs|pieces|items|pairs|packs|sets|bars|answers|resolutions|calls|requests|%|percent|x\b|days?|weeks?|months?|years?|hours?|people|employees|staff|members)\b`, "i");
+  const unitWords = new RegExp(String.raw`^\s*(?:${unitAlternatives(unitLabel)}|units?|pcs|pieces|items|pairs|packs|sets|bars|answers|resolutions|calls|requests|%|percent|x\b|days?|weeks?|months?|years?|hours?|people|employees|staff|members)\b`, "i");
   const perUnitRe = perUnit(unitLabel);
   type Found = { at: number; value: number; inr: boolean; per: boolean; asked: number };
   const found: Found[] = [];
@@ -371,6 +374,11 @@ export function reviveConcession(v: unknown): ConcessionState {
 
 /** How many offer expiry records a negotiation keeps (one per candidate, newest last). */
 const MAX_OFFER_RECORDS = 32;
+
+/** The deadline recorded for an agreed price below list (unix ms), lapsed or not; undefined when it has none. */
+export function offerDeadline(s: ConcessionState, candidateId: string): number | undefined {
+  return [...s.offers].reverse().find((x) => x.candidateId === candidateId)?.expiresAt;
+}
 
 /** When an agent counteroffer stopped standing (unix ms), or undefined if it is not one or still stands. */
 export function expiredOffer(s: ConcessionState, candidateId: string, now: number): number | undefined {
@@ -542,8 +550,10 @@ export function negotiatePrice(input: PriceRoundInput): { move: NegotiationMove;
   const candidateAt = (o: { total: Micro; inr?: Paise }) => (o.total >= list ? listOffer : at(ctx, tier, units, o.total, req, o.inr));
 
   const curve = offerTotal(state.steps);
-  // A final offer made for these units stands at its price (the curve may since have moved lower with new signals).
-  const standing = state.final && state.final.units === units && state.final.total < curve.total ? { total: state.final.total } : curve;
+  // A final offer made for these units stands at its price (the curve may since have moved lower with new signals), as
+  // long as it still clears the seller's current rules: after the seller raised a limit, the current curve stands.
+  const finalStands = state.final !== undefined && state.final.units === units && state.final.total < curve.total && state.final.total >= reservation;
+  const standing = finalStands ? { total: state.final!.total } : curve;
 
   // The buyer's price in USDC.
   let askTotal: Micro | undefined;
@@ -637,9 +647,10 @@ export function negotiatePrice(input: PriceRoundInput): { move: NegotiationMove;
   if (stall >= style.stallRounds || rounds >= style.maxRounds) {
     // The deadline the buyer sees is the one recorded for this offer, so a quote is refused exactly when it says.
     const d = deadline(state, offer, state.final?.expiresAt ?? now + ttl);
-    const expiresAt = d.expiresAt ?? state.final?.expiresAt ?? now + ttl;
-    const s: ConcessionState = { ...state, rounds, stall, final: { units, total: offer.prepaidTotal, expiresAt }, offers: d.offers };
-    return { move: { ...common, kind: "final", reason: stall >= style.stallRounds ? "stalled" : "max_rounds", offer, final: true, expiresAt }, state: remember(s) };
+    // The final-offer timer drives the stall handling; only a price below list has a deadline the buyer is told about.
+    const timer = d.expiresAt ?? state.final?.expiresAt ?? now + ttl;
+    const s: ConcessionState = { ...state, rounds, stall, final: { units, total: offer.prepaidTotal, expiresAt: timer }, offers: d.offers };
+    return { move: { ...common, kind: "final", reason: stall >= style.stallRounds ? "stalled" : "max_rounds", offer, final: true, ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt } : {}) }, state: remember(s) };
   }
   let reason: MoveReason;
   if (small) reason = "small_order";
