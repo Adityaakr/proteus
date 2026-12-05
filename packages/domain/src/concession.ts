@@ -246,7 +246,8 @@ export function readPriceAsk(text: string, units: bigint | undefined, unitLabel:
   add(new RegExp(String.raw`(?:₹|\brs\.?|\binr)\s?${AMOUNT}`, "gi"), true);
   add(new RegExp(String.raw`(?<![$₹\d.,])\b${AMOUNT}\s*(?:usd|usdc|dollars?)\b`, "gi"), false);
   add(new RegExp(String.raw`(?<![$₹\d.,])\b${AMOUNT}\s*(?:inr|rupees?|rs\b)`, "gi"), true);
-  add(new RegExp(String.raw`(?<![$₹\d.,\w])${AMOUNT}(?!\s*(?:usd|usdc|dollars?|inr|rupees?|rs\b))(?=\s*(?:[?.!,]|$|total|in total|all in|for (?:all|the lot|everything|it|them)|each|per|a piece|apiece|\/))`, "gi"), "view", true);
+  // (?![\d,.]*\d): a whole number only, so the "2" of "2,000" is never read on its own as a price.
+  add(new RegExp(String.raw`(?<![$₹\d.,\w])${AMOUNT}(?![\d,.]*\d)(?!\s*(?:usd|usdc|dollars?|inr|rupees?|rs\b))(?=\s*(?:[?.!,]|$|total|in total|all in|for (?:all|the lot|everything|it|them)|each|per|a piece|apiece|\/))`, "gi"), "view", true);
   if (!found.length) return pct ? { pctOffBps: Math.round(Number(pct[1]) * 100), via: "percent" } : undefined;
   // Prefer an amount the buyer offers ("can you do $1,500"), else the first one.
   const pick = [...found].sort((a, b) => b.asked - a.asked || a.at - b.at)[0]!;

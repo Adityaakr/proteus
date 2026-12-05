@@ -129,6 +129,9 @@ describe("buyer signals", () => {
 describe("a price named in chat", () => {
   it("reads totals, per-unit prices, rupees and percent off", () => {
     expect(readPriceAsk("Can you do $1,500 for 2,000 resolutions?", 2000n, "resolution")).toMatchObject({ total: usd(1500) });
+    // A quantity with a thousands separator is not a price: the leading "2" of "2,000" must not be read as $2.
+    expect(readPriceAsk("Can you do 2,000 for $900?", 2000n, "resolution")).toMatchObject({ total: usd(900) });
+    expect(readPriceAsk("can you do 1,500?", 2000n, "resolution")).toMatchObject({ total: usd(1500) });
     expect(readPriceAsk("would you take 750 usd", 100n, "tee")).toMatchObject({ total: usd(750) });
     expect(readPriceAsk("how about $7.50 per tee", 100n, "tee")).toMatchObject({ total: usd(750) });
     expect(readPriceAsk("₹40,000 for the lot?", 100n, "tee")).toMatchObject({ totalInr: toPaise("40000") });
