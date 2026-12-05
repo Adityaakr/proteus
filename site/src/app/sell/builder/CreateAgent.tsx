@@ -16,6 +16,7 @@ import { EmbedCard } from "../developers/EmbedCard";
 import { EndpointsCard } from "../developers/EndpointsCard";
 import { AgentIdentityCard } from "../developers/IdentityCards";
 import { useMe } from "../hooks";
+import { PayoutNotice } from "../../seller/parts/PayoutNotice";
 import { useAuth, v1 } from "../v1";
 import { isMock } from "../../lib/api";
 import { CHECK_SOURCES, type AnswersPatch, type BuilderImport, type BusinessType, type DraftItem, type ImportResult, type Question, type TestNegotiation } from "./types";
@@ -765,15 +766,12 @@ function PublishCard({ view, setView, tested }: { view: BuilderImport; setView: 
 
 function Done({ view }: { view: BuilderImport }) {
   const p = view.published!;
-  const { me } = useMe();
-  const payments = me?.org?.payments;
-  const needsUpi = Boolean(payments?.inr.enabled && !payments.inr.upiVpa);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const mcp = JSON.stringify({ mcpServers: { proteus: { command: "pnpm", args: ["--dir", "/path/to/proteus/packages/mcp", "exec", "tsx", "src/index.ts"], env: { PROTEUS_API_URL: origin, PROTEUS_MAX_PREPAID_USDC: "50" } } } }, null, 2);
   return (
     <div className={b.q}>
-      <p><CheckCircle2 size={15} className={b.ok} aria-hidden /> Your deal agent is live for <strong>{p.products.length} product{p.products.length === 1 ? "" : "s"}</strong>. It quotes from your list prices and negotiates down to your floors and no further. Buyers pay you directly: in rupees to your own UPI ID or gateway, from abroad through your own account, or in USDC, which is on already.</p>
-      {needsUpi && <Notice tone="warn" title="Add your UPI ID to accept rupees">Buyers can pay you in USDC now; add your UPI ID so they can pay in rupees too. <Link to="/app/sell/settings">Open Seller settings</Link>.</Notice>}
+      <p><CheckCircle2 size={15} className={b.ok} aria-hidden /> Your deal agent is live for <strong>{p.products.length} product{p.products.length === 1 ? "" : "s"}</strong>. It quotes from your list prices and negotiates down to your floors and no further. Buyers pay you directly: in rupees to your own UPI ID or gateway, from abroad through your own account, or in USDC.</p>
+      <PayoutNotice />
       <div className={b.outputs}>
         <Card title="Your store page" subtitle="One deal agent for every product. Share it anywhere." actions={<StatusTag network={view.network} />}>
           <MonoValue value={`${origin}/app/market/${p.orgSlug}`} copy label="store link" />

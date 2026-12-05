@@ -50,7 +50,8 @@ const { HttpError } = await import("../src/lib/http");
 const real = await vi.importActual<typeof import("../src/routes/auth")>("../src/routes/auth");
 const { circleAuthRoutes } = await import("../src/routes/circle-auth");
 const { meRoutes } = await import("../src/routes/me");
-const { acceptedMethods } = await import("../src/services/payments/methods");
+const { acceptedMethods, paymentsOf } = await import("../src/services/payments/methods");
+const { payoutNotice } = await import("../../site/src/app/seller/payoutNotice");
 
 const { privateKey, publicKey } = await generateKeyPair("ES256");
 const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "ES256" };
@@ -120,11 +121,16 @@ describe("walletless sign-up", () => {
       const org = await post("/orgs", { name: "Shoonya Prints", region }, token);
       expect(await org.json()).toMatchObject({ payee: null, payments: { region, usdc: { enabled: true }, inr: { enabled: region === "IN" } } });
       expect(buyerMethods()).toMatchObject({ usdc: false, inr: false });
+      // Until then the seller's Overview says buyers cannot pay, never that USDC works.
+      const notice = () => payoutNotice({ payments: paymentsOf(store.rows.get(schema.orgs)![0] as never), accepted: buyerMethods() });
+      expect(notice()?.title).toBe("Buyers can't pay you yet");
       // The site makes the owner's embedded wallet in the background, links it and makes it primary.
       store.rows.set(schema.walletLinks, [{ id: "wl_1", userId, address: WALLET, kind: "embedded", primary: false, proof: null, createdAt: new Date() }]);
       expect((await patch("/me/wallets/primary", { address: WALLET }, token)).status).toBe(200);
       expect(store.rows.get(schema.orgs)![0]).toMatchObject({ payeeAddress: WALLET, ownerAddress: WALLET });
       expect(buyerMethods()).toMatchObject({ usdc: true, usdcReason: null });
+      if (region === "IN") expect(notice()).toMatchObject({ title: "Add your UPI ID to accept rupees", text: expect.stringMatching(/USDC now/) });
+      else expect(notice()).toBeNull();
     });
   }
 });

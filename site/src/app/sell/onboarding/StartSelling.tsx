@@ -250,7 +250,7 @@ export default function StartSelling({ org }: { org?: MeOrg }) {
               Publish product
             </ActionButton>
             <p className={s.hint}>
-              {hasOrg ? "Publishing adds the product with cost v1 and policy v1." : "Publishing creates your seller account (no wallet needed), then publishes the product with cost v1 and policy v1. Buyers can pay in USDC, and in rupees once your UPI ID is set."} You can change pricing and policy later.
+              {hasOrg ? "Publishing adds the product with cost v1 and policy v1." : "Publishing creates your seller account (no wallet needed), then publishes the product with cost v1 and policy v1. Your Overview then shows anything left before buyers can pay you."} You can change pricing and policy later.
             </p>
           </div>
         </div>
