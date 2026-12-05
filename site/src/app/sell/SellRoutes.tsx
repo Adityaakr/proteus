@@ -12,7 +12,7 @@ import { ActionButton, EmptyState, LoadingCard } from "../seller/kit";
 import { api, isMock } from "../lib/api";
 import { SELL } from "../seller/paths";
 import { AppShell } from "./v1";
-import { useMe } from "./hooks";
+import { useMe, useUsdcPayee } from "./hooks";
 import s from "./sell.module.css";
 
 const Overview = lazy(() => import("../seller/pages/Overview"));
@@ -123,9 +123,16 @@ function SellIndexPage() {
   );
 }
 
+/** Links the USDC payout wallet in the background once the seller exists. */
+function UsdcPayee() {
+  useUsdcPayee();
+  return null;
+}
+
 export default function SellRoutes() {
   return (
     <EnsureQueryClient>
+      <UsdcPayee />
       <Routes>
         <Route index element={<SellIndexPage />} />
         <Route path="start" element={<Page title="New product"><AddProduct /></Page>} />

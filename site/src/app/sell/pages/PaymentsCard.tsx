@@ -101,6 +101,7 @@ export function PaymentsCard({ locked }: { locked: boolean }) {
       actions={<StatusTag tone={on.length ? "success" : "warn"} label={on.length ? on.join(" · ") : "Not set up"} />}
     >
       <fieldset className={s.fields} disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
+        {v.payments.inr.enabled && !v.accepted.inr && <Notice tone="warn" title="Add your UPI ID to accept rupees">Buyers cannot pay you in rupees until your UPI ID is set below, or Razorpay or Cashfree is connected.</Notice>}
         {!v.configured && <Notice tone="info">You take USDC today. Add rupees or an international option below; USDC keeps working.</Notice>}
 
         <div className={s.row}>

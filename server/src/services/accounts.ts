@@ -1,4 +1,4 @@
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { verifyMessage, type Address, type Hex } from "viem";
 import { formatUsd, toMicro, pluralUnit, type ProductKnowledge } from "@proteus/domain";
@@ -54,6 +54,7 @@ export async function insertWalletLink(userId: string, address: Address, kind: "
     .insert(schema.walletLinks)
     .values({ id: id("wl"), userId, address: address.toLowerCase(), kind, primary, proof })
     .onConflictDoUpdate({ target: [schema.walletLinks.userId, schema.walletLinks.address], set: { kind, proof, primary: already?.primary ?? primary } });
+  await linkOrgPayee(userId);
 }
 
 /** Makes one of the user's linked wallets the active one: balances, funding, payouts and signatures use it. */
@@ -63,7 +64,17 @@ export async function setPrimaryWallet(userId: string, address: Address) {
   if (!rows.some((w) => w.address === addr)) throw new HttpError(404, "that wallet is not linked to this account");
   await db.update(schema.walletLinks).set({ primary: false }).where(eq(schema.walletLinks.userId, userId));
   await db.update(schema.walletLinks).set({ primary: true }).where(and(eq(schema.walletLinks.userId, userId), eq(schema.walletLinks.address, addr)));
+  await linkOrgPayee(userId);
   return meView(userId);
+}
+
+/** An owner's business that takes USDC but has no payout wallet yet gets the owner's primary wallet as it. */
+async function linkOrgPayee(userId: string) {
+  const org = await userOrg(userId);
+  if (!org || org.role !== "owner" || org.payeeAddress || !paymentsOf(org).usdc.enabled) return;
+  const payee = (await userWallets(userId)).find((w) => w.primary)?.address;
+  if (!payee) return;
+  await db.update(schema.orgs).set({ payeeAddress: payee, ...(org.ownerAddress ? {} : { ownerAddress: payee }) }).where(and(eq(schema.orgs.id, org.id), isNull(schema.orgs.payeeAddress)));
 }
 
 export async function userWallets(userId: string) {
@@ -177,10 +188,9 @@ function slugify(s: string) {
 }
 
 /**
- * Makes the signed-in user's business. No wallet is needed: an Indian business takes rupees by default (to its own UPI
- * ID or gateway account, set under Settings), a business elsewhere takes USDC. A primary wallet the user already linked
- * becomes the USDC payout wallet and USDC is turned on with it; without one, USDC is turned on later from Settings,
- * which makes the owner an embedded wallet first.
+ * Makes the signed-in user's business. No wallet is needed: every business takes USDC, and an Indian business takes
+ * rupees too (to its own UPI ID or gateway account, set under Settings). A primary wallet the user already linked
+ * becomes the USDC payout wallet; without one, the first wallet the owner links or makes primary becomes it.
  */
 export async function createOrg(userId: string, name: string, slug?: string, brandInput?: Partial<Brand>, opts: { region?: Region; currency?: OrgCurrency } = {}) {
   const brand = validateBrand(brandInput) ?? {};
@@ -189,7 +199,6 @@ export async function createOrg(userId: string, name: string, slug?: string, bra
   const payee = wallets.find((w) => w.primary)?.address ?? null;
   const region: Region = opts.region ?? "IN";
   const payments = defaultPayments(region);
-  if (payee) payments.usdc.enabled = true;
   let s = slugify(slug ?? name);
   const taken = await db.select().from(schema.orgs).where(eq(schema.orgs.slug, s));
   if (taken.length) s = `${s}-${id("", 3).replace("_", "")}`;

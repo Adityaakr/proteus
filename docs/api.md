@@ -294,7 +294,7 @@ GET  /api/me/negotiations?q=   -> [NegotiationSummary]   (negotiations started b
 GET  /api/me/deals?q=          -> [DealSummary]          (deals where buyerAddress is one of the user's wallets; newest 100, or the newest 100 matching q)
 GET  /api/me/activity          -> { negotiations, deals, payPerCall: { calls, spent } }
 
-POST /api/orgs                 { name, slug?, brand?, region? } -> org (creates the user's seller org; one per user; issues the org's seller signer; no wallet needed: region IN takes rupees by default, GLOBAL takes USDC, and the owner's primary wallet, if any, becomes the USDC payee)
+POST /api/orgs                 { name, slug?, brand?, region? } -> org (creates the user's seller org; one per user; issues the org's seller signer; no wallet needed: every org takes USDC and region IN takes rupees too; the owner's primary wallet, now or once linked, becomes the USDC payee)
 GET  /api/app/signer           -> { address, scope: "terms+delivery", createdAt, revokedAt? }
 POST /api/app/signer/revoke    -> { revokedAt }  (stops future signing; funded deals keep accepting it, stated in the response)
 POST /api/app/products         ProductCreateBody -> ProductWithPrivate   (first product publishes cost v1 and policy v1 together)

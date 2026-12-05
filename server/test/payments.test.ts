@@ -312,6 +312,32 @@ describe("the seller's own Razorpay account", () => {
     expect(after.audit.map((e) => e.event)).toEqual(["order_created", "gateway_link_created", "gateway_amount_mismatch", "payment_confirmed"]);
   });
 
+  it("keeps the currency once a payment link is open, and never counts a rupee payment toward a dollar order", async () => {
+    const s = setup({ org: { payments: { ...UPI, inr: { enabled: true, advancePct: 100 }, international: { enabled: true, provider: "skydo", url: "https://pay.skydo.com/shoonya" } } } });
+    await connectGateway(s.deps, "org_1", "razorpay", { keyId: "rzp_test_ABCDEFGH1234", secret: "key_secret_1", webhookSecret: "hook_secret_1" });
+    const view = await createDirectOrder(s.deps, "q_1", { currency: "INR", buyer: { name: "Asha Rao" } });
+    await gatewayCheckout(s.deps, view.id, view.requests[0]!.id, { provider: "razorpay" });
+    expect(await status(createDirectOrder(s.deps, "q_1", { currency: "USD", buyer: { name: "Asha Rao" } }))).toBe(409);
+    expect((await buyerOrderView(s.deps, view.id)).currency).toBe("INR");
+
+    // An order switched to dollars before this rule existed, with its rupee link still payable at Razorpay.
+    const o = s.store.data.orders[0]!;
+    Object.assign(o, { currency: "USD", total: 48_555n });
+    Object.assign(s.store.data.requests[0]!, { status: "cancelled" });
+    const raw = JSON.stringify({ event: "payment_link.paid", payload: { payment_link: { entity: { id: "plink_1", status: "paid", amount_paid: 4_500_000, currency: "INR" } }, payment: { entity: { id: "pay_1", amount: 4_500_000, currency: "INR" } } } });
+    const res = await applyGatewayWebhook(s.deps, "razorpay", s.store.data.gateways[0]!.webhookToken, raw, { "x-razorpay-signature": createHmac("sha256", "hook_secret_1").update(raw).digest("hex"), "x-razorpay-event-id": "evt_9" });
+    expect(res).toMatchObject({ applied: false });
+    const after = await sellerOrderView(s.deps, "org_1", o.id);
+    expect(after).toMatchObject({ status: "awaiting_payment", currency: "USD", paid: "0" });
+    expect(after.audit.map((e) => e.event)).toContain("gateway_other_currency");
+    expect((await buyerOrderView(s.deps, view.id)).status).toBe("awaiting_payment");
+
+    // A rupee request already marked paid on a dollar order is not added to the dollar total either.
+    Object.assign(s.store.data.requests[0]!, { status: "paid" });
+    expect(await sellerOrderView(s.deps, "org_1", o.id)).toMatchObject({ paid: "0" });
+    expect((await sellerOrders(s.deps, "org_1")).orders[0]).toMatchObject({ paid: "0" });
+  });
+
   it("Cashfree links need the buyer's phone and use the sandbox on the test site", async () => {
     const s = setup({ org: { payments: { ...UPI, inr: { enabled: true, advancePct: 100 } } } });
     await connectGateway(s.deps, "org_1", "cashfree", { keyId: "TEST10293847", secret: "cfsk_secret_1", mode: "test" });

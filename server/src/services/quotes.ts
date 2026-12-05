@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { verifyTypedData, type Address, type Hex } from "viem";
 import { ARC_NETWORK_NAMES, TERMS_TYPES, agentRegistryId, applyFx, candidateIdFor, checkoutLine, domain, expiredOffer, expiryText, lapsedOffer, offerDeadline, hashTerms, localPriceJson, policyRegistryFor, productIdHash, publicTermsHash, reviveConcession, reviveLocalPrice, toPublicCandidate, type Terms } from "@proteus/domain";
 import { escrowAddress, usdcAddress } from "../chain/client";
@@ -321,12 +321,14 @@ export async function decideApproval(orgId: string, approvalId: string, decision
  */
 export async function sellerQuotes(orgId: string, limit = 200) {
   const rows = await db.select().from(schema.quotes).where(eq(schema.quotes.orgId, orgId)).orderBy(desc(schema.quotes.createdAt)).limit(limit);
-  const deals = await db.select({ id: schema.deals.id, quoteId: schema.deals.quoteId }).from(schema.deals).where(eq(schema.deals.orgId, orgId));
-  const orders = await db.select({ id: schema.directOrders.id, quoteId: schema.directOrders.quoteId, status: schema.directOrders.status, currency: schema.directOrders.currency }).from(schema.directOrders).where(eq(schema.directOrders.orgId, orgId));
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const deals = new Map((await db.select({ id: schema.deals.id, quoteId: schema.deals.quoteId }).from(schema.deals).where(and(eq(schema.deals.orgId, orgId), inArray(schema.deals.quoteId, ids)))).map((d) => [d.quoteId, d.id]));
+  const orders = new Map((await db.select({ id: schema.directOrders.id, quoteId: schema.directOrders.quoteId, status: schema.directOrders.status, currency: schema.directOrders.currency }).from(schema.directOrders).where(and(eq(schema.directOrders.orgId, orgId), inArray(schema.directOrders.quoteId, ids)))).map((o) => [o.quoteId, o]));
   const now = Date.now();
   return rows.map((q) => {
     const pt = (q.publicTerms ?? {}) as Record<string, unknown>;
-    const order = orders.find((o) => o.quoteId === q.id);
+    const order = orders.get(q.id);
     return {
       id: q.id,
       negotiationId: q.negotiationId,
@@ -341,7 +343,7 @@ export async function sellerQuotes(orgId: string, limit = 200) {
       localPrice: pt.localPrice ?? null,
       expiresAt: q.expiresAt,
       createdAt: q.createdAt,
-      dealId: deals.find((d) => d.quoteId === q.id)?.id ?? null,
+      dealId: deals.get(q.id) ?? null,
       order: order ? { id: order.id, status: order.status, currency: order.currency } : null,
       offerUrl: `${env.WEB_ORIGIN.replace(/\/$/, "")}/pay/offer/${q.id}`,
     };

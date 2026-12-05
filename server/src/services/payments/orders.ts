@@ -102,7 +102,8 @@ export function firstAmount(total: bigint, advancePct: number): { amount: bigint
 /* ---------------------------------------------------------------- helpers */
 
 const live = (r: RequestRow) => r.status !== "cancelled";
-const paidSum = (reqs: RequestRow[]) => reqs.filter((r) => r.status === "paid").reduce((s, r) => s + r.amount, 0n);
+/** What the buyer paid toward the order, in the order's currency. A payment in another currency is never added to it. */
+const paidSum = (o: Pick<OrderRow, "currency">, reqs: RequestRow[]) => reqs.filter((r) => r.status === "paid" && r.currency === o.currency).reduce((s, r) => s + r.amount, 0n);
 const actorRef = (a: Actor) => (a.ref ? `${a.kind}:${a.ref}` : a.kind);
 
 async function methodsFor(deps: PaymentDeps, org: OrgRow): Promise<AcceptedMethods> {
@@ -122,7 +123,7 @@ function newRequest(deps: PaymentDeps, o: Pick<OrderRow, "id" | "orgId">, seq: n
 /** Sets the order's status from its payments: paid in full, part paid or awaiting payment. A cancelled order stays so. */
 async function settleStatus(deps: PaymentDeps, o: OrderRow): Promise<string> {
   if (o.status === "cancelled") return o.status;
-  const paid = paidSum(await deps.store.requests(o.id));
+  const paid = paidSum(o, await deps.store.requests(o.id));
   const status = paid >= o.total ? "paid" : paid > 0n ? "part_paid" : "awaiting_payment";
   if (status !== o.status) await deps.store.updateOrder(o.id, { status });
   return status;
@@ -178,6 +179,7 @@ export async function createDirectOrder(deps: PaymentDeps, quoteId: string, body
   if (existing) {
     const reqs = await deps.store.requests(existing.id);
     if (reqs.some((r) => r.status === "reported" || r.status === "paid")) throw new HttpError(409, "A payment on this order was already reported or confirmed, so its currency cannot change.");
+    if (reqs.some((r) => r.gatewayLinkId)) throw new HttpError(409, "A payment link was already opened for this order, so its currency cannot change.");
     for (const r of reqs.filter((x) => x.status === "open")) await deps.store.updateRequest(r.id, ["open"], { status: "cancelled" });
     const seq = Math.max(0, ...reqs.map((r) => r.seq)) + 1;
     const req = newRequest(deps, existing, seq, first.kind, currency, first.amount);
@@ -223,7 +225,7 @@ export async function buyerOrderView(deps: PaymentDeps, publicId: string) {
   const p = paymentsOf(org);
   const reqs = (await deps.store.requests(o.id)).filter(live);
   const events = await deps.store.events(o.id);
-  const paid = paidSum(reqs);
+  const paid = paidSum(o, reqs);
   const summary = o.summary as Summary;
   const brand = (org.brand ?? {}) as { logoUrl?: string; markUrl?: string };
   const open = (r: RequestRow) => o.status !== "cancelled" && (r.status === "open" || r.status === "reported");
@@ -349,6 +351,10 @@ export async function applyGatewayWebhook(deps: PaymentDeps, provider: string, t
     return { ok: true, applied: false, reason: "amount does not match the request" };
   }
   if (r.status === "paid") return { ok: true, applied: false, reason: "already paid" };
+  if (r.currency !== o.currency) {
+    await deps.store.addEvent(event(deps, o, via, "gateway_other_currency", { provider, paymentId: paid.paymentId, paid: paid.amountPaid.toString(), currency: r.currency, orderCurrency: o.currency }, r.id, `${paid.eventId}:currency`));
+    return { ok: true, applied: false, reason: "the order is now in another currency" };
+  }
   if (!(await deps.store.addEvent(event(deps, o, via, "payment_confirmed", { via: provider, paymentId: paid.paymentId, amount: paid.amountPaid.toString() }, r.id, paid.eventId)))) return { ok: true, applied: false, reason: "already applied" };
   // Money arrived on the seller's account even if the order was cancelled meanwhile: record it, so the seller sees it.
   const moved = await deps.store.updateRequest(r.id, ["open", "reported", "cancelled"], { status: "paid", paidVia: provider, gatewayPaymentId: paid.paymentId, confirmedBy: actorRef(via), paidAt: deps.now() });
@@ -368,7 +374,7 @@ export async function sellerOrders(deps: PaymentDeps, orgId: string, opts: { q?:
     const buyer = await deps.sealer.openJson<BuyerDetails>(orgId, o.buyer, { name: "(unreadable)" });
     const reqs = (await deps.store.requests(o.id)).filter(live);
     const s = o.summary as Summary;
-    out.push({ id: o.id, publicId: o.publicId, quoteId: o.quoteId, status: o.status, currency: o.currency, total: o.total.toString(), totalText: formatMinor(o.currency, o.total), paid: paidSum(reqs).toString(), buyerName: buyer.name, company: buyer.company ?? null, summary: s, needsAction: reqs.some((r) => r.status === "reported"), references: reqs.map((r) => r.reference), createdAt: o.createdAt, updatedAt: o.updatedAt });
+    out.push({ id: o.id, publicId: o.publicId, quoteId: o.quoteId, status: o.status, currency: o.currency, total: o.total.toString(), totalText: formatMinor(o.currency, o.total), paid: paidSum(o, reqs).toString(), buyerName: buyer.name, company: buyer.company ?? null, summary: s, needsAction: reqs.some((r) => r.status === "reported"), references: reqs.map((r) => r.reference), createdAt: o.createdAt, updatedAt: o.updatedAt });
   }
   const found = opts.q ? filterBySearch(out, opts.q, (r) => [r.publicId, r.buyerName, r.company, r.summary.product, r.summary.tier, r.status, ...r.references]) : out;
   return { orders: found.slice(0, cap) };
@@ -381,7 +387,7 @@ export async function sellerOrderView(deps: PaymentDeps, orgId: string, orderId:
   const buyer = await deps.sealer.openJson<BuyerDetails>(orgId, o.buyer, { name: "(unreadable)" });
   const reqs = await deps.store.requests(o.id);
   const events = await deps.store.events(o.id);
-  const paid = paidSum(reqs);
+  const paid = paidSum(o, reqs);
   const requests = [];
   for (const r of reqs) {
     requests.push({
@@ -473,7 +479,7 @@ export async function requestBalance(deps: PaymentDeps, orgId: string, orderId: 
   if (o.status !== "part_paid") throw new HttpError(409, o.status === "paid" ? "This order is paid in full." : "Ask for the balance once the advance is confirmed.");
   const reqs = await deps.store.requests(o.id);
   if (reqs.some((r) => r.status === "open" || r.status === "reported")) throw new HttpError(409, "A payment request on this order is still open.");
-  const due = o.total - paidSum(reqs);
+  const due = o.total - paidSum(o, reqs);
   if (due <= 0n) throw new HttpError(409, "Nothing is left to pay on this order.");
   const req = newRequest(deps, o, Math.max(0, ...reqs.map((r) => r.seq)) + 1, "balance", o.currency, due);
   await deps.store.insertRequest(req);
@@ -486,7 +492,7 @@ export async function cancelOrder(deps: PaymentDeps, orgId: string, orderId: str
   const o = await ownOrder(deps, orgId, orderId);
   if (o.status === "cancelled") return sellerOrderView(deps, orgId, orderId);
   const reqs = await deps.store.requests(o.id);
-  if (paidSum(reqs) > 0n) throw new HttpError(409, "Part of this order is already paid. Refund the buyer from your own account if needed; the order stays on record.");
+  if (paidSum(o, reqs) > 0n) throw new HttpError(409, "Part of this order is already paid. Refund the buyer from your own account if needed; the order stays on record.");
   const reason = typeof body?.reason === "string" ? body.reason.trim().replace(/\s+/g, " ").slice(0, 300) : "";
   for (const r of reqs.filter((x) => x.status === "open" || x.status === "reported")) await deps.store.updateRequest(r.id, ["open", "reported"], { status: "cancelled" });
   await deps.store.updateOrder(o.id, { status: "cancelled" });

@@ -624,6 +624,8 @@ export interface MeOrg {
   brand?: SellerBrand;
   /** How the seller takes payment (rupees, international, USDC). */
   payments?: OrgPayments;
+  /** The USDC payout wallet, once the owner has one. */
+  payee?: Address | null;
 }
 
 export type AccountMode = "buy" | "sell";
@@ -886,7 +888,7 @@ export interface BuyerNotify { email: string | null; telegramChatId: string | nu
 
 /* ---------------------------------------------------------------- paying the seller directly */
 
-/** Where a business sells: IN takes rupees by default, GLOBAL takes USDC by default. Either can take both. */
+/** Where a business sells: IN takes rupees and USDC by default, GLOBAL takes USDC. Either can take both. */
 export type PaymentRegion = "IN" | "GLOBAL";
 export type GatewayProvider = "razorpay" | "cashfree";
 export type IntlProvider = "razorpay" | "cashfree" | "paypal" | "skydo" | "wise" | "bank" | "other";

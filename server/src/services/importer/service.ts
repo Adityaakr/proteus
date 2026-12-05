@@ -642,8 +642,8 @@ async function publishItems(userId: string, row: Row, result: StoredResult, answ
   let org = await userOrg(userId);
   if (!org) {
     const brand = { website: result.brand.website, tagline: (answers.tagline ?? result.brand.tagline ?? result.brand.description ?? "").slice(0, 140) || undefined, category: STORE_CATEGORY[(answers.businessType ?? "other") as BusinessType], ...(Object.keys(result.brand.socials).length ? { socials: result.brand.socials } : {}), ...(result.brand.logoUrl && /^data:image\/|\.(png|svg|jpe?g|webp)(\?|$)/i.test(result.brand.logoUrl) ? { logoUrl: result.brand.logoUrl } : {}) };
-    // A shop whose website sells in rupees is an Indian business: it takes rupees (UPI or its own gateway) by default,
-    // shows buyers rupees first, and converts at the rate the owner gave. Anything else starts with USDC.
+    // A shop whose website sells in rupees is an Indian business: it takes rupees (UPI or its own gateway) as well as
+    // USDC, shows buyers rupees first, and converts at the rate the owner gave. Anything else starts with USDC.
     const site = result.fx?.currency;
     const region = site && site !== "INR" ? ("GLOBAL" as const) : ("IN" as const);
     const rate = site === "INR" && answers.usdRate && isRate(answers.usdRate) ? answers.usdRate : undefined;

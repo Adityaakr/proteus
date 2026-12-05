@@ -82,7 +82,7 @@ export default function PayOffer() {
 
       {pay.order && (
         <Notice tone="info" title="You already chose how to pay this offer">
-          <Link to={`/pay/${encodeURIComponent(pay.order.id)}`}>Open your payment page</Link>. You can still switch below until you report a payment.
+          <Link to={`/pay/${encodeURIComponent(pay.order.id)}`}>Open your payment page</Link>. You can still switch below until you open a payment link or report a payment.
         </Notice>
       )}
 

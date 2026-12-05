@@ -1,4 +1,4 @@
-import type { RequestFieldType } from "../../lib/types";
+import type { PaymentRegion, RequestFieldType } from "../../lib/types";
 /**
  * Start selling form: state, validation, the POST body and the engine inputs for the live preview.
  * Money is parsed to integer micro-USDC with toMicro from @proteus/domain; nothing uses JS floats for money.
@@ -27,6 +27,10 @@ export interface RequestRow {
 
 export interface FormState extends PrivateTerms {
   businessName: string;
+  /** Where the business is: India takes rupees and USDC, anywhere else USDC. */
+  region: PaymentRegion;
+  /** Optional: the UPI ID an Indian business takes rupees on. */
+  upiVpa: string;
   requestIntro: string;
   requestFields: RequestRow[];
   brand: BrandFormState;
@@ -53,6 +57,8 @@ export const newTier = (t: Partial<TierRow> = {}): TierRow => ({ key: `t${++k}`,
 
 export const EMPTY: FormState = {
   businessName: "",
+  region: "IN",
+  upiVpa: "",
   requestIntro: "",
   requestFields: [newRequestRow({ label: "Request", type: "textarea" })],
   brand: EMPTY_BRAND,
@@ -77,6 +83,8 @@ export const EXAMPLE: FormState = {
   requestIntro: "Send the customer's question and, when you have it, the order id.",
   requestFields: [newRequestRow({ label: "Question", type: "textarea" }), newRequestRow({ label: "Order id", type: "text", required: false, hint: "Your store's order number." })],
   businessName: "Northwind Commerce",
+  region: "IN",
+  upiVpa: "",
   brand: { ...EMPTY_BRAND, tagline: "Order support for online stores, answered from the order record.", category: "support" },
   summary: "Order status, delivery and tracking answers sourced from the store's order record; refunds go to a human.",
   productName: "AI order support",
@@ -122,6 +130,7 @@ export function validate(f: FormState, hasOrg: boolean): Errors {
   const e: Errors = {};
   if (!hasOrg && !f.businessName.trim()) e.businessName = "Enter your business name. Buyers see it on your market page.";
   if (!hasOrg) for (const [k, v] of Object.entries(validateBrandState(f.brand))) e[`brand.${k}`] = v;
+  if (!hasOrg && f.region === "IN" && f.upiVpa.trim() && !/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.]{1,63}$/.test(f.upiVpa.trim())) e.upiVpa = "Enter your UPI ID like shoonya@okhdfcbank, or leave it empty and add it later in Seller settings.";
   if (f.summary.trim().length > 160) e.summary = "Keep the summary under 160 characters.";
   if (f.requestFields.length === 0) e.requestFields = "Add at least one field so buyers know what to send.";
   {

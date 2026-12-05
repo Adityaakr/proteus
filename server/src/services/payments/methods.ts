@@ -17,11 +17,9 @@ export type Region = OrgPayments["region"];
 export type GatewayProvider = "razorpay" | "cashfree";
 export const GATEWAY_PROVIDERS: GatewayProvider[] = ["razorpay", "cashfree"];
 
-/** What a new seller takes until it changes it: rupees for Indian businesses, USDC for everyone else. */
+/** What a new seller takes until it changes it: USDC everywhere, and rupees too for an Indian business. */
 export function defaultPayments(region: Region): OrgPayments {
-  return region === "IN"
-    ? { region, inr: { enabled: true, advancePct: 100 }, usdc: { enabled: false }, international: { enabled: false } }
-    : { region, inr: { enabled: false, advancePct: 100 }, usdc: { enabled: true }, international: { enabled: false } };
+  return { region, inr: { enabled: region === "IN", advancePct: 100 }, usdc: { enabled: true }, international: { enabled: false } };
 }
 
 /** The stored settings, with a legacy seller (null) read as USDC only. */

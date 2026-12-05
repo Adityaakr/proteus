@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { AlertCircle, ArrowRight } from "lucide-react";
-import { ActionButton, Money, StatusTag, shortHex } from "../kit";
+import { useQuery } from "@tanstack/react-query";
+import { ActionButton, Money, Notice, StatusTag, shortHex } from "../kit";
+import { api, qk } from "../../lib/api";
 import { useDashboard } from "../api";
 import { QueryView } from "../parts/QueryView";
 import { PageHeader } from "../parts/PageHeader";
@@ -21,9 +23,12 @@ export function revenueHint(settledDeals: number, fulfilledDeals: number): strin
 /** Seller overview: four numbers that matter, what needs the owner, and the latest deals. Every figure is a sum over real rows. */
 export default function Overview() {
   const q = useDashboard();
+  const pay = useQuery({ queryKey: qk.paymentSettings, queryFn: () => api.app.paymentSettings(), retry: false });
+  const needsUpi = Boolean(pay.data?.payments.inr.enabled && !pay.data.accepted.inr);
   return (
     <div className={s.page}>
       <PageHeader description="Revenue, margin and funds held, plus anything your agent routed to you." actions={<ActionButton to="/app/sell/products" variant="secondary">Products &amp; pricing</ActionButton>} />
+      {needsUpi && <Notice tone="warn" title="Add your UPI ID to accept rupees">Buyers can pay you in USDC now. <Link to="/app/sell/settings">Add your UPI ID in Seller settings</Link> so they can pay in rupees too.</Notice>}
       <QueryView q={q} label="overview">
         {(o) => (
           <>

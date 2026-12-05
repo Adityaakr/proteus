@@ -1,7 +1,7 @@
 /**
  * Signing up without crypto: a Privy email sign-in becomes a Proteus session (the verified email kept from Privy's
- * identity token), and that account sets up a business with no wallet at all. An Indian business takes rupees by
- * default; a wallet the user already linked still becomes its USDC payout wallet.
+ * identity token), and that account sets up a business with no wallet at all. Every business takes USDC, and an Indian
+ * business takes rupees too; the owner's wallet, linked before or after, becomes its USDC payout wallet.
  */
 import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet, type JWTVerifyGetKey } from "jose";
 import { getTableColumns, type Table } from "drizzle-orm";
@@ -50,6 +50,7 @@ const { HttpError } = await import("../src/lib/http");
 const real = await vi.importActual<typeof import("../src/routes/auth")>("../src/routes/auth");
 const { circleAuthRoutes } = await import("../src/routes/circle-auth");
 const { meRoutes } = await import("../src/routes/me");
+const { acceptedMethods } = await import("../src/services/payments/methods");
 
 const { privateKey, publicKey } = await generateKeyPair("ES256");
 const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "ES256" };
@@ -60,7 +61,13 @@ const app = new Hono();
 app.route("/api", circleAuthRoutes);
 app.route("/api", meRoutes);
 app.onError((err, c) => c.json({ error: err.message, details: (err as { details?: unknown }).details ?? null }, (err instanceof HttpError ? err.status : 500) as 500));
-const post = (path: string, body: unknown, token?: string) => app.request(`/api${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+const send = (method: string) => (path: string, body: unknown, token?: string) => app.request(`/api${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+const post = send("POST");
+const patch = send("PATCH");
+const WALLET = "0xabcabcabcabcabcabcabcabcabcabcabcabcabca";
+const signIn = async (did: string) => (await (await post("/auth/privy/session", { accessToken: await sign({}, did) })).json()) as { token: string; userId: string };
+/** What a buyer of the seller's only org can pay with, on a deployment with the escrow contract and no gateway. */
+const buyerMethods = () => acceptedMethods(store.rows.get(schema.orgs)![0] as never, [], true);
 
 describe("Privy identity tokens", () => {
   it("give the verified email of the same user, and nothing else", async () => {
@@ -87,7 +94,7 @@ describe("walletless sign-up", () => {
 
     const org = await post("/orgs", { name: "Shoonya Prints" }, session.token);
     expect(org.status).toBe(201);
-    expect(await org.json()).toMatchObject({ name: "Shoonya Prints", payee: null, payments: { region: "IN", inr: { enabled: true }, usdc: { enabled: false } } });
+    expect(await org.json()).toMatchObject({ name: "Shoonya Prints", payee: null, payments: { region: "IN", inr: { enabled: true }, usdc: { enabled: true } } });
     const [row] = store.rows.get(schema.orgs)!;
     expect(row).toMatchObject({ payeeAddress: null, ownerAddress: null, ownerUserId: session.userId });
     expect(store.rows.get(schema.walletLinks) ?? []).toEqual([]);
@@ -100,10 +107,24 @@ describe("walletless sign-up", () => {
   });
 
   it("a business outside India starts with USDC, using a wallet the owner already linked", async () => {
-    const did = "did:privy:global";
-    const { token, userId } = (await (await post("/auth/privy/session", { accessToken: await sign({}, did) })).json()) as { token: string; userId: string };
-    store.rows.set(schema.walletLinks, [{ id: "wl_1", userId, address: "0xabcabcabcabcabcabcabcabcabcabcabcabcabca", kind: "embedded", primary: true, proof: null, createdAt: new Date() }]);
+    const { token, userId } = await signIn("did:privy:global");
+    store.rows.set(schema.walletLinks, [{ id: "wl_1", userId, address: WALLET, kind: "embedded", primary: true, proof: null, createdAt: new Date() }]);
     const org = await post("/orgs", { name: "Global Goods", region: "GLOBAL" }, token);
-    expect(await org.json()).toMatchObject({ payee: "0xabcabcabcabcabcabcabcabcabcabcabcabcabca", payments: { region: "GLOBAL", usdc: { enabled: true }, inr: { enabled: false } } });
+    expect(await org.json()).toMatchObject({ payee: WALLET, payments: { region: "GLOBAL", usdc: { enabled: true }, inr: { enabled: false } } });
+    expect(buyerMethods()).toMatchObject({ usdc: true, inr: false });
   });
+
+  for (const region of ["IN", "GLOBAL"] as const) {
+    it(`a ${region} business signed up by email takes USDC once the owner's wallet is made, with no step in Settings`, async () => {
+      const { token, userId } = await signIn(`did:privy:${region}`);
+      const org = await post("/orgs", { name: "Shoonya Prints", region }, token);
+      expect(await org.json()).toMatchObject({ payee: null, payments: { region, usdc: { enabled: true }, inr: { enabled: region === "IN" } } });
+      expect(buyerMethods()).toMatchObject({ usdc: false, inr: false });
+      // The site makes the owner's embedded wallet in the background, links it and makes it primary.
+      store.rows.set(schema.walletLinks, [{ id: "wl_1", userId, address: WALLET, kind: "embedded", primary: false, proof: null, createdAt: new Date() }]);
+      expect((await patch("/me/wallets/primary", { address: WALLET }, token)).status).toBe(200);
+      expect(store.rows.get(schema.orgs)![0]).toMatchObject({ payeeAddress: WALLET, ownerAddress: WALLET });
+      expect(buyerMethods()).toMatchObject({ usdc: true, usdcReason: null });
+    });
+  }
 });

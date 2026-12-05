@@ -767,13 +767,13 @@ function Done({ view }: { view: BuilderImport }) {
   const p = view.published!;
   const { me } = useMe();
   const payments = me?.org?.payments;
-  const paidHow = payments?.inr.upiVpa || payments?.usdc.enabled || payments?.international.enabled;
+  const needsUpi = Boolean(payments?.inr.enabled && !payments.inr.upiVpa);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const mcp = JSON.stringify({ mcpServers: { proteus: { command: "pnpm", args: ["--dir", "/path/to/proteus/packages/mcp", "exec", "tsx", "src/index.ts"], env: { PROTEUS_API_URL: origin, PROTEUS_MAX_PREPAID_USDC: "50" } } } }, null, 2);
   return (
     <div className={b.q}>
       <p><CheckCircle2 size={15} className={b.ok} aria-hidden /> Your deal agent is live for <strong>{p.products.length} product{p.products.length === 1 ? "" : "s"}</strong>. It quotes from your list prices and negotiates down to your floors and no further. Buyers pay you directly: in rupees to your own UPI ID or gateway, from abroad through your own account, or in USDC when you turn it on.</p>
-      {!paidHow && <Notice tone="warn" title="One step left: how you get paid">Add your UPI ID so buyers can pay you. <Link to="/app/sell/settings">Open Seller settings</Link>.</Notice>}
+      {needsUpi && <Notice tone="warn" title="Add your UPI ID to accept rupees">Buyers can pay you in USDC now; add your UPI ID so they can pay in rupees too. <Link to="/app/sell/settings">Open Seller settings</Link>.</Notice>}
       <div className={b.outputs}>
         <Card title="Your store page" subtitle="One deal agent for every product. Share it anywhere." actions={<StatusTag network={view.network} />}>
           <MonoValue value={`${origin}/app/market/${p.orgSlug}`} copy label="store link" />
