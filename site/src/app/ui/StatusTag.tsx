@@ -29,6 +29,11 @@ export const STATE_LABELS: Record<string, { label: string; tone: StatusTone }> =
   eligible: { label: "Ready to accept", tone: "success" },
   approval_required: { label: "Needs seller approval", tone: "warn" },
   rejected: { label: "Not available", tone: "danger" },
+  // the agent's answer to a counteroffer
+  countered: { label: "Seller countered", tone: "info" },
+  held: { label: "Price held", tone: "neutral" },
+  final: { label: "Final offer", tone: "warn" },
+  paused: { label: "Paused", tone: "neutral" },
   draft: { label: "Draft", tone: "neutral" },
   approved: { label: "Approved", tone: "success" },
   declined: { label: "Declined", tone: "danger" },

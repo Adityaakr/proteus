@@ -85,11 +85,12 @@ const eligible = n2.offers.filter((o) => o.status === "eligible").sort((a, b) =>
 const starter = eligible[0];
 assert(starter, "expected at least one eligible offer");
 log("accepting", starter!.tierName, starter!.units, "units for", starter!.prepaidTotal, "micro-USDC");
-// Counter below the floor: must be rejected with an alternative
+// Counter below the floor: the agent must not accept it, and must not drop to its floor either
 const growth = n1.offers.find((o) => o.units === "2000") ?? n1.offers[0]!;
-const c1 = await api<{ turns: { decision?: { decision: string } }[] }>(`/api/negotiations/${neg.id}/counter`, { method: "POST", body: JSON.stringify({ candidateId: growth.candidateId, targetTotal: "1500000000" }) });
-assert(c1.turns.at(-1)!.decision?.decision === "rejected", "below-floor counter should be rejected");
-log("counter $1,500 for 2,000 units: rejected by policy (expected)");
+const c1 = await api<{ turns: { decision?: { decision: string; offer?: { prepaidTotal: string } } }[] }>(`/api/negotiations/${neg.id}/counter`, { method: "POST", body: JSON.stringify({ candidateId: growth.candidateId, targetTotal: "1500000000" }) });
+const d1 = c1.turns.at(-1)!.decision;
+assert(d1 && ["countered", "held", "final"].includes(d1.decision), "a below-floor counter should be countered or held, not accepted");
+log(`counter $1,500 for 2,000 units: ${d1!.decision} at ${d1!.offer?.prepaidTotal ?? "?"} micro-USDC (expected)`);
 
 // 2. Quote + buyer signs Terms
 const quote = await api<{ id: string; status: string }>(`/api/negotiations/${neg.id}/quotes`, { method: "POST", body: JSON.stringify({ candidateId: starter!.candidateId }) });

@@ -30,7 +30,18 @@ import { openConsult, threadScope, withMarkers, type Scope } from "../lib/consul
 import { ConsultCard } from "../agentic/ConsultCard";
 
 const WORKING_STEPS = ["Reading your message", "Extracting requirements", "Checking the seller's pricing rules", "Preparing offers"];
-const COUNTER_STEPS = ["Reading your counteroffer", "Checking margin and discount rules", "Looking for an alternative", "Writing a decision"];
+const COUNTER_STEPS = ["Reading your counteroffer", "Checking the seller's pricing rules", "Weighing the order", "Writing a reply"];
+
+/** How the agent's answer to a counteroffer is tagged under its message. */
+const DECISION_TAG: Record<NonNullable<Turn["decision"]>["decision"], { label: string; tone: "success" | "warn" | "danger" | "info" | "neutral" }> = {
+  approved: { label: "Counter accepted", tone: "success" },
+  approval_required: { label: "Needs seller approval", tone: "warn" },
+  rejected: { label: "Counter declined", tone: "danger" },
+  countered: { label: "Seller countered", tone: "info" },
+  held: { label: "Price held", tone: "neutral" },
+  final: { label: "Final offer", tone: "warn" },
+  paused: { label: "Paused", tone: "neutral" },
+};
 
 export default function Negotiate() {
   const { id = "" } = useParams();
@@ -521,10 +532,8 @@ function TurnView({ turn, grouped = false, isNew = false, agentName, sellerName,
           </MessageBubble>
           {turn.decision && (
             <MessageFooter>
-              <StatusTag
-                tone={turn.decision.decision === "approved" ? "success" : turn.decision.decision === "approval_required" ? "warn" : "danger"}
-                label={turn.decision.decision === "approved" ? "Counter accepted" : turn.decision.decision === "approval_required" ? "Needs seller approval" : "Counter declined"}
-              />
+              <StatusTag tone={DECISION_TAG[turn.decision.decision].tone} label={DECISION_TAG[turn.decision.decision].label} />
+              {turn.decision.expiresAt && <span>Stands until {new Date(turn.decision.expiresAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
               {turn.decision.alternative && (
                 <span>Alternative: {fmtUnits(turn.decision.alternative.units)} for <DualPrice {...offerTotal(turn.decision.alternative, currency)} /></span>
               )}

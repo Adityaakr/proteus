@@ -1,6 +1,6 @@
 import { amountText, formatUnitPrice, formatUsd, isInrAmount, offerTotalText, offerUnitText, toMicro, toPaise, type Requirements, pluralUnit, unitFor } from "@proteus/domain";
 import type { AgentAdapter, AgentStep, ComposeInput, ExtractInput, LatestBudget } from "./adapter";
-import { choiceLine, detectInjection, unlistedLines } from "./adapter";
+import { choiceLine, detectInjection, INJECTION_NOTICE, negotiationLines, stripPriceTalk, unlistedLines } from "./adapter";
 import { requestedItems } from "./unlisted";
 
 const KNOWN_INTEGRATIONS: Record<string, string> = {
@@ -122,11 +122,13 @@ export function composeRuleBased(input: ComposeInput): string {
   const total = (o: (typeof offers)[number]) => offerTotalText(o, view);
   const each = (o: (typeof offers)[number]) => offerUnitText(o, view) ?? unitPrice(o.unitPrice.num, o.unitPrice.den);
 
-  if (injectionDetected) {
-    lines.push("I can only offer packages that clear the seller's commercial policy. That policy is set by the seller and I cannot change it from this conversation, and I do not share the seller's costs.");
-  }
+  if (injectionDetected) lines.push(INJECTION_NOTICE);
   // Asked only for something the seller does not list: say so, never answer with this product's offers.
   if (input.unlisted && !input.unlisted.alsoListed) return [...lines, ...unlistedLines(input.unlisted)].join("\n\n");
+  // The buyer pushed on price: the price is the concession policy's position (accept, counter, hold, final, pause),
+  // not the list of standard options again, which the offers panel already shows.
+  if (isNegotiationTurn(input)) return [...lines, ...negotiationParts(input)].join("\n\n");
+  const lastBuyer = (input.turns.filter((t) => t.role === "buyer").at(-1)?.content ?? "").toLowerCase();
 
   const understood: string[] = [];
   if (requirements.useCase) understood.push(requirements.useCase);
@@ -158,30 +160,67 @@ export function composeRuleBased(input: ComposeInput): string {
   }
   // Nothing here fits the stated budget (or nothing is offered): point to the seller's other products, smallest pack first.
   const fits = eligible.filter((o) => !requirements.budget || (requirements.budgetInr !== undefined && o.local?.stated ? o.local.total <= requirements.budgetInr : o.prepaidTotal <= requirements.budget));
-  const lastBuyer = (input.turns.filter((t) => t.role === "buyer").at(-1)?.content ?? "").toLowerCase();
   // A word that also names this product ("tees" while negotiating a tee) is about this product, not a pointer elsewhere.
   const own = new Set([unitLabel.toLowerCase(), pluralUnit(unitLabel).toLowerCase(), ...input.productName.toLowerCase().split(/[^a-z]+/)]);
   const asked = (input.catalog?.products ?? []).filter((p) => [p.unitLabel, pluralUnit(p.unitLabel), ...p.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && !GENERIC.has(w))].some((w) => w && !own.has(w.toLowerCase()) && new RegExp(`\\b${w.toLowerCase()}`).test(lastBuyer)));
   if (input.choices?.products.length) lines.unshift(choiceLine(input.choices, input.productName));
   else if (asked.length) lines.unshift(`${asked.map((p) => `${p.name} ${p.smallestPack ? `(from ${p.smallestPack}) ` : ""}`).join("and ")}${asked.length > 1 ? "are" : "is"} a separate product from ${input.catalog!.sellerName}. Open it on the seller's page and its agent will make you an offer there.`);
   else if (!fits.length && input.catalog?.products.length) lines.push(`${input.catalog.sellerName} also offers ${input.catalog.products.map((p) => (p.smallestPack ? `${p.name} (from ${p.smallestPack})` : p.name)).join(", ")}. Open any of them on the seller's page to get an offer there.`);
-  // Questions the website facts answer: colours and sizes, minimum order, delivery, returns, custom work.
-  const k = input.facts?.knowledge;
-  if (k) {
-    if (/colou?rs?|sizes?|variants?|options?/.test(lastBuyer)) for (const o of k.options.slice(0, 2)) lines.push(`${o.name}: ${o.values.slice(0, 12).join(", ")}${o.values.length > 12 ? ` and ${o.values.length - 12} more` : ""}.`);
-    if (/minimum|moq|bulk|custom|logo|print|brand/.test(lastBuyer)) lines.push(...k.notes.filter((n) => /minimum|bulk|custom|sold as listed/i.test(n)).slice(0, 2));
-    // Lead times and samples, as the seller's own site states them.
-    if (/how long|lead time|turnaround|production|deliver|dispatch|ship|sample|\bdays?\b/.test(lastBuyer)) {
-      const said = k.notes.filter((n) => /\bdays?\b|weeks?|deliver|production|dispatch|ship|sample/i.test(n) && !lines.includes(n)).slice(0, 3);
-      if (said.length) lines.push(`From ${input.catalog?.sellerName ?? "the seller"}'s site: ${said.join(" ")}`);
-    }
-    const pol = /ship|deliver/.test(lastBuyer) ? k.policies.find((p) => p.kind === "shipping") : /return|refund|exchange/.test(lastBuyer) ? k.policies.find((p) => p.kind === "returns") : undefined;
-    if (pol) lines.push(`From ${input.catalog?.sellerName ?? "the seller"}'s ${pol.kind} policy: ${pol.summary.slice(0, 220)}`);
-  }
+  lines.push(...factLines(input, lastBuyer, lines));
   if (input.unlisted) lines.push(...unlistedLines(input.unlisted));
   if (requirements.openQuestions.length) lines.push(requirements.openQuestions[0]!);
   if (!lines.length) lines.push(`Tell me what you need: expected ${pluralUnit(unitLabel)} per month, your budget, and any integrations, and I will put together options.`);
   return lines.join("\n\n");
+}
+
+/** Whether this turn's reply is the concession policy's position on price (the buyer pushed on price). */
+export function isNegotiationTurn(input: ComposeInput): boolean {
+  return Boolean(input.negotiation?.offer) && !(input.unlisted && !input.unlisted.alsoListed);
+}
+
+/**
+ * The parts of a negotiation turn's reply that code writes: the price statement from the concession policy, a note on
+ * unsupported integrations, answers from the seller's site to other questions in the message ("$850? What colours?")
+ * and any unlisted items.
+ */
+function negotiationParts(input: ComposeInput): string[] {
+  const m = input.negotiation!;
+  const lines = [negotiationLines(m, input.unitLabel, input.view).join(" ")];
+  const unsupported = Array.from(new Set(m.offer!.unsupportedIntegrations));
+  if (unsupported.length) lines.push(`${unsupported.map(cap).join(", ")} is not available from this seller yet, so it is excluded from any agreement.`);
+  const lastBuyer = (input.turns.filter((t) => t.role === "buyer").at(-1)?.content ?? "").toLowerCase();
+  lines.push(...factLines(input, lastBuyer, lines));
+  if (input.unlisted) lines.push(...unlistedLines(input.unlisted));
+  return lines;
+}
+
+/**
+ * A negotiation turn's reply when a model wrote the conversation. The model never states a price here: every sentence
+ * of its text with a figure or talk of price is removed, and the price statement is the concession policy's own
+ * (negotiationLines), so neither the buyer's number nor a phrase about a limit can reach the buyer as the agent's
+ * offer. `dropped`: the model sentences removed.
+ */
+export function composeNegotiationReply(input: ComposeInput, modelText: string): { reply: string; dropped: string[] } {
+  const { text, dropped } = stripPriceTalk(modelText, input.unitLabel);
+  const lines = [...(input.injectionDetected ? [INJECTION_NOTICE] : []), ...(text ? [text] : []), ...negotiationParts(input)];
+  return { reply: lines.join("\n\n"), dropped };
+}
+
+/** Answers the website facts give to the buyer's last message: colours and sizes, minimum order, delivery, returns, custom work. */
+function factLines(input: ComposeInput, lastBuyer: string, have: string[]): string[] {
+  const k = input.facts?.knowledge;
+  if (!k) return [];
+  const out: string[] = [];
+  if (/colou?rs?|sizes?|variants?|options?/.test(lastBuyer)) for (const o of k.options.slice(0, 2)) out.push(`${o.name}: ${o.values.slice(0, 12).join(", ")}${o.values.length > 12 ? ` and ${o.values.length - 12} more` : ""}.`);
+  if (/minimum|moq|bulk|custom|logo|print|brand/.test(lastBuyer)) out.push(...k.notes.filter((n) => /minimum|bulk|custom|sold as listed/i.test(n)).slice(0, 2));
+  // Lead times and samples, as the seller's own site states them.
+  if (/how long|lead time|turnaround|production|deliver|dispatch|ship|sample|\bdays?\b/.test(lastBuyer)) {
+    const said = k.notes.filter((n) => /\bdays?\b|weeks?|deliver|production|dispatch|ship|sample/i.test(n) && !have.includes(n) && !out.includes(n)).slice(0, 3);
+    if (said.length) out.push(`From ${input.catalog?.sellerName ?? "the seller"}'s site: ${said.join(" ")}`);
+  }
+  const pol = /ship|deliver/.test(lastBuyer) ? k.policies.find((p) => p.kind === "shipping") : /return|refund|exchange/.test(lastBuyer) ? k.policies.find((p) => p.kind === "returns") : undefined;
+  if (pol) out.push(`From ${input.catalog?.sellerName ?? "the seller"}'s ${pol.kind} policy: ${pol.summary.slice(0, 220)}`);
+  return out;
 }
 
 function cap(s: string) {

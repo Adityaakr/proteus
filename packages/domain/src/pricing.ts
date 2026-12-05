@@ -1,5 +1,6 @@
 import { BPS, bpsOf, mulDivFloor, type Micro, type UnitPrice } from "./money";
 import { inrFloorHolds, inrToUsdc, unitPriceToInr, usdcToInr, type FxRate, type LocalPrice, type Paise } from "./fx";
+import type { NegotiationStyle } from "./concession";
 
 /* ------------------------------------------------------------------ */
 /* Seller-side configuration                                           */
@@ -127,6 +128,12 @@ export interface Policy {
   quoteTtlSeconds: number;
   /** Allow zero/negative contribution for a labeled test product. */
   allowNonPositiveContribution: boolean;
+  /**
+   * How the agent negotiates inside the hard limits above (concession steps, when to hold, stall handling). Seller-private
+   * tactics, not a limit: omitted fields take DEFAULT_NEGOTIATION_STYLE (see concession.ts). Not part of the policy
+   * commitment, which binds only the hard limits.
+   */
+  negotiation?: Partial<NegotiationStyle>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -196,8 +203,11 @@ export interface Candidate {
   status: CandidateStatus;
   /** Rule ids that fired. Empty for eligible. */
   rules: RuleId[];
-  /** Why this candidate exists, buyer-safe. */
-  origin: "tier" | "budget_fit" | "requested_units" | "counter";
+  /**
+   * Why this candidate exists, buyer-safe. "counter": the buyer's own counteroffer, evaluated. "seller_counter": a price
+   * the agent proposed in a negotiation (concession.ts), never below what the seller's rules allow.
+   */
+  origin: "tier" | "budget_fit" | "requested_units" | "counter" | "seller_counter";
   /** All reasons this candidate was generated (a budget fit can coincide with a tier). */
   origins: Candidate["origin"][];
   /** The offer in rupees, with the rate it is fixed at. Present when the seller has a rate. Buyer-safe. */

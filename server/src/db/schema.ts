@@ -217,6 +217,11 @@ export const policies = pgTable(
     availableCapacityUnits: bigint("available_capacity_units", { mode: "bigint" }).notNull(),
     quoteTtlSeconds: integer("quote_ttl_seconds").notNull(),
     allowNonPositiveContribution: boolean("allow_non_positive_contribution").notNull().default(false),
+    /**
+     * How the agent negotiates inside the limits above (domain NegotiationStyle as JSON; omitted fields take the
+     * defaults). Seller-private tactics, not a limit, so not part of the policy commitment. Null: all defaults.
+     */
+    negotiation: jsonb("negotiation"),
     /** 32-byte random salt for this version's commitment (hex). Kept private unless the seller reveals the version. */
     salt: text("salt"),
     /** policyCommitment(fields, salt) from @proteus/domain; carried in every quote's public terms. */
@@ -247,6 +252,11 @@ export const negotiations = pgTable(
     candidates: jsonb("candidates").notNull().default([]),
     /** Buyer-visible activity for ReasoningText/AgentActivity. */
     activity: jsonb("activity").notNull().default([]),
+    /**
+     * The agent's price-negotiation memory (domain ConcessionState: rounds, concessions given, stall count, the buyer's
+     * last price, a final offer and when agent offers expire). Private: never in a buyer view. Holds no seller limit.
+     */
+    concession: jsonb("concession"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -7,16 +7,20 @@ import {
   ACCEPTANCE_TYPES,
   TERMS_TYPES,
   cumulativeCharge,
+  concessionJson,
   domain,
-  evaluateCounteroffer,
+  expiryText,
   formatUsd,
   fromMicro,
   getQuoteCandidates,
   hashTerms,
+  lapsedOffer,
   mulDivFloor,
+  negotiatePrice,
   productIdHash,
   publicTermsHash,
   receiptsRoot,
+  reviveConcession,
   toMicro,
   toPublicCandidate,
   ARC_TESTNET_CHAIN_ID,
@@ -78,6 +82,8 @@ interface NegRec {
   decisions: T.DecisionLog[];
   runs: T.AgentRun[];
   createdAt: string;
+  /** The agent's negotiation memory (domain ConcessionState as JSON). */
+  concession?: unknown;
 }
 interface QuoteRec {
   quote: T.Quote;
@@ -434,17 +440,29 @@ async function counter(id: string, body: Body): Promise<T.Negotiation> {
   const ask = targetTotal ? `${formatUsd(targetTotal)} for ${base.units.toLocaleString("en-US")} resolutions` : `${targetUnits?.toLocaleString("en-US")} resolutions for ${formatUsd(base.prepaidTotal)}`;
   rec.neg.turns.push({ id: rid("t"), role: "buyer", kind: "message", content: `Counteroffer: ${ask}.`, createdAt: now() });
   await sleep(1200);
-  const d = evaluateCounteroffer(ctx(), base, { targetTotal, targetUnits }, rec.req);
-  rec.candidates[d.candidate.candidateId] = d.candidate;
-  if (d.decision === "rejected" && d.alternative) rec.candidates[d.alternative.candidateId] = d.alternative;
-  const pub = toPublicCandidate(d.candidate);
-  rec.decisions.push({ id: rid("dec"), at: now(), kind: "counter", ruleIds: [...d.candidate.rules], candidateId: d.candidate.candidateId, summary: `Counter ${d.decision}`, privateBasis: { ...econWire(d.candidate) }, publicExplanation: pub.publicReasons.join(" ") });
-  rec.runs.push(agentRun(["Read counteroffer", "Called evaluate_counteroffer", "Wrote decision"], 1150));
+  // The same concession policy as the server: accept, counter, hold, a best and final offer, or a pause.
+  const buyerTexts = rec.neg.turns.filter((t) => t.role === "buyer").map((t) => t.content);
+  const { move: m, state } = negotiatePrice({ ctx: ctx(), base, ask: { ...(targetTotal !== undefined ? { total: targetTotal } : {}), ...(targetUnits !== undefined ? { units: targetUnits } : {}) }, req: rec.req, buyerTexts, state: reviveConcession(rec.concession), now: Date.now() });
+  rec.concession = concessionJson(state);
+  const offer = m.offer && m.kind !== "rejected" ? m.offer : undefined;
+  if (offer) rec.candidates[offer.candidateId] = offer;
+  if (m.alternative) rec.candidates[m.alternative.candidateId] = m.alternative;
+  const decision = m.kind === "accepted" ? "approved" : m.kind;
+  const reasons = m.kind === "rejected" && m.offer ? toPublicCandidate(m.offer).publicReasons : [];
+  rec.decisions.push({ id: rid("dec"), at: now(), kind: "counter", ruleIds: [...(m.ask?.rules ?? [])], candidateId: offer?.candidateId, summary: `Counter: ${m.kind} (${m.reason})`, privateBasis: offer ? { ...econWire(offer) } : {}, publicExplanation: m.kind === "rejected" ? reasons.join(" ") : "Negotiated within the seller's policy." });
+  rec.runs.push(agentRun(["Read counteroffer", "Weighed the order against the seller's rules", "Wrote decision"], 1150));
+  const deal = (c: Candidate) => `${Number(c.units).toLocaleString("en-US")} resolutions for ${formatUsd(c.prepaidTotal)}`;
+  const until = m.expiresAt ? ` until ${new Date(m.expiresAt).toUTCString().slice(5, 22)} UTC` : "";
+  const gives = m.give.map((g) => (g.kind === "commit" ? "a firm order now" : g.kind === "volume" ? `a larger order of ${Number(g.units).toLocaleString("en-US")} resolutions` : "a repeat order")).join(" or ");
   let content: string;
-  if (d.decision === "approved") content = `Good news, that works. ${ask} is within the seller's rules and you can accept it now.`;
-  else if (d.decision === "approval_required") content = `That can work, but an agreement of this size needs the seller's approval first. You can request it and I will let you know.`;
-  else content = `I cannot do ${ask}. ${pub.publicReasons[0] ?? ""}${d.alternative ? ` What I can do is ${Number(d.alternative.units).toLocaleString("en-US")} resolutions for ${formatUsd(d.alternative.prepaidTotal)}.` : ""}`.trim();
-  const decisionOffer = d.decision === "rejected" ? undefined : wireOffer(d.candidate);
+  if (!offer) content = `I cannot do ${ask}. ${reasons[0] ?? ""}${m.alternative ? ` What I can do is ${deal(m.alternative)}.` : ""}`.trim();
+  else if (m.kind === "accepted") content = `Good news, that works: ${deal(offer)}. You can accept it now.`;
+  else if (m.kind === "approval_required") content = `That can work, but an agreement of this size needs the seller's approval first. You can request it and I will let you know.`;
+  else if (m.kind === "countered") content = `I can't do ${ask}, but I can come down to ${deal(offer)}, and that price stands${until}.${gives ? ` To go further I would need ${gives}.` : ""}`;
+  else if (m.kind === "final") content = `My best and final is ${deal(offer)}${until ? `, and it stands${until}` : ""}.`;
+  else if (m.kind === "paused") content = `I'll pause the price talk here. ${deal(offer)} stands${until}: accept it whenever you are ready, or come back with your order date and quantity.`;
+  else content = m.reason === "small_order" ? `For an order of this size I keep the standard price: ${deal(offer)}.` : `I'm holding at ${deal(offer)} for now.${gives ? ` If you can offer ${gives}, I can sharpen it.` : ""}`;
+  const decisionOffer = offer ? wireOffer(offer) : undefined;
   rec.neg.turns.push({
     id: rid("t"),
     role: "agent",
@@ -452,11 +470,11 @@ async function counter(id: string, body: Body): Promise<T.Negotiation> {
     createdAt: now(),
     content,
     offers: decisionOffer ? [decisionOffer] : undefined,
-    decision: { decision: d.decision, reasons: pub.publicReasons, alternative: d.decision === "rejected" && d.alternative ? wireOffer(d.alternative) : undefined },
+    decision: { decision, reasons, offer: decisionOffer, alternative: m.alternative ? wireOffer(m.alternative) : undefined, expiresAt: m.expiresAt ? new Date(m.expiresAt).toISOString() : undefined, final: m.final },
   });
-  const newOffer = d.decision === "rejected" ? (d.alternative ? wireOffer(d.alternative) : undefined) : decisionOffer;
+  const newOffer = decisionOffer ?? (m.alternative ? wireOffer(m.alternative) : undefined);
   if (newOffer && !rec.neg.offers.some((o) => o.candidateId === newOffer.candidateId)) rec.neg.offers = [newOffer, ...rec.neg.offers];
-  rec.neg.activity = activity(["Read counteroffer", "Checked margin and discount rules", d.decision === "rejected" ? "Found an alternative within budget" : "Prepared revised offer"]);
+  rec.neg.activity = activity(["Read counteroffer", "Checked the seller's pricing rules", offer ? "Prepared the agent's position" : "Found an alternative within budget"]);
   save();
   return clone(rec.neg);
 }
@@ -466,6 +484,12 @@ async function createQuote(id: string, body: Body): Promise<T.Quote> {
   const c = rec.candidates[String(body?.candidateId)];
   if (!c) notFound("Offer");
   if (c.status === "rejected") throw new ApiError(409, "That offer is not available", { error: "That offer is not available" });
+  // As on the server: an agreed price below list stands only until its expiry.
+  const lapsed = lapsedOffer(ctx(), reviveConcession(rec.concession), c, Date.now());
+  if (lapsed !== undefined) {
+    const error = lapsed > 0 ? `That offer stood until ${expiryText(lapsed)} and has expired. Ask the agent for a fresh offer.` : "That offer has expired. Ask the agent for a fresh offer.";
+    throw new ApiError(409, error, { error });
+  }
   await sleep(500);
   const qid = rid("q");
   const start = BigInt(Math.floor(Date.now() / 1000));

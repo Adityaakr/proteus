@@ -65,7 +65,15 @@ POST /api/negotiations/:id/consult    { content, current? }
                              tiers. No offers are priced and requirements are unchanged.)
 
 POST /api/negotiations/:id/counter    { candidateId, targetTotal?: micro, targetTotalInr?: "45000", targetUnits?: units, currency? }
-  -> Negotiation            (adds a decision turn: approved | approval_required | rejected with alternative.
+  -> Negotiation            (adds a decision turn whose payload `decision` is { decision, reasons, candidate, offer?,
+                             alternative?, expiresAt?, final }. decision is the agent's answer from the seller's
+                             concession policy (see "Negotiation"): approved (the buyer's price is accepted) |
+                             countered (the agent came down to `offer`) | held (the price stays at `offer`) |
+                             final (best and final; until expiresAt when below list) | paused (no more price talk
+                             until the buyer brings something new) | approval_required | rejected (a limit other
+                             than price; `alternative` is what the budget buys at list). A price below the seller's
+                             floor is answered like any other low price, never with a refusal that would locate the
+                             floor.
                              targetTotalInr is converted at the seller's rate, rounded up to the cent, and kept as the
                              offer's rupee total; 409 when the seller has no rate)
 
@@ -78,7 +86,8 @@ Negotiation = {
   id, publicId, sellerSlug, productSlug, status: "open"|"quoted"|"accepted"|"closed",
   requirements: { desiredUnits?, budget?, integrations[], openQuestions[], assumptions[] },
   turns: [{ id, role: "buyer"|"agent"|"system", content, createdAt, kind?: "message"|"offers"|"decision"|"clarify",
-            offers?: [Offer], decision?: { decision, reasons[], alternative?: Offer } }],
+            offers?: [Offer], decision?: { decision, reasons[], candidate?: Offer, offer?: Offer, alternative?: Offer,
+                                           expiresAt?: iso, final } }],
   offers: [Offer],                      // current eligible + approval_required candidates (public projection)
   // An agent turn with customRequest: { items } answered a request for something the seller does not list (below).
   activity: [{ at, label, state: "done"|"working" }],   // sanitized progress for ReasoningText/AgentActivity on the buyer side
@@ -94,6 +103,79 @@ Each offer fixes its rate: `local.rate` is the dated rate it was priced at, and,
 ```
 
 A buyer who asks for a kind of product the seller does not list ("i want caps" at a store with no caps) gets no offers for it. The server checks every kind the message asks for (read by rule, and by the model when one is configured) against every listed product ([`agent/unlisted.ts`](../server/src/agent/unlisted.ts)): a kind counts as listed when a listed product's name ends with that kind (ignoring trailing colour, size or variant words, so "Classic Tee - Black" is a tee) or its unit is that kind. A word only in a product's summary or the middle of its name ("Loop Cap Bottle") does not make the kind listed. When none is listed, the reply says so plainly, names the closest listed products (the same kind, then the same family, such as other apparel) or what the seller lists, and offers to send the seller a custom request. The product's requirements and offers stay as they were. When the buyer's next message answers that offer (a yes, a quantity, a date or contact details, naming no listed product; asking for the item again with nothing more, or asking about a listed product such as "how much for 20 t-shirts?", is not the request), the agent records a `custom_request` decision, keeps the message in the conversation for the seller, and notifies the seller (`custom_request` event, without the buyer's text). A message that also asks for something listed gets that product's offers and a plain note that the rest is not listed, with no custom request offer. On the store's own deal desk before any product is chosen, the same ask gets a recommendation (a `consult` turn) whose intro says the item is not listed, whose picks are the closest listed products, and whose question is the custom request offer; the turn's payload carries `customRequest: { items }` and the buyer's answer is sent to the seller the same way. When the seller lists several products of the kind asked for ("i want caps" at a store with fourteen caps), routing names those products by their names before any product sold per that unit (a "Bucket Hat" sold per cap) and recommends among them; once on one of them, the reply names the others with their smallest list pack so the buyer can choose.
+
+### How the agent negotiates price (2026-12-04)
+
+One concession policy ([`packages/domain/src/concession.ts`](../packages/domain/src/concession.ts)) decides every price
+the agent offers, counters or accepts, in every channel: web chat, the embed, the store, WhatsApp, MCP
+`proteus_negotiate`, `POST /counter`, the mock site and the seller's test negotiation. The price statement in every
+reply is the policy's own sentence; a model only writes the conversation around it (see "The floor stays private").
+
+- **When it runs.** On `POST /counter`, and on a chat message that pushes on price: a price of the buyer's own
+  ("can you do $850?"), "any discount?", "too expensive", "what's your lowest price?", or a budget below the standing
+  offer. The first time prices are shown the agent opens at list, even when the first message already pushes.
+- **How it concedes.** The room is list minus the seller's walk-away (the lowest total every price rule accepts,
+  found by search over the engine, never stored or shown). What a buyer can earn depends on their leverage: order
+  volume, a stated budget, a firm commitment (order or pay now), a deadline, repeat business and a competing quote.
+  A buyer who brings no leverage ("no commitment" in this sense) gets no discount. A buyer with leverage but no firm
+  commitment can earn small first steps, capped at `uncommittedShareBps` of the room (scaled by leverage); only a
+  committed buyer with strong leverage approaches the walk-away. Each concession gives `stepBps` of what is left, so
+  offers come down in shrinking steps and approach the limit without dropping to it. A step is made only for something
+  new from the buyer (a commitment, a deadline, repeat business, a competing quote, more units, or a real move on their
+  own price); each counter names what the agent wants in return. Offers are rounded up to clean figures.
+- **When it does not discount.** Orders whose list total is at or below `smallOrderTotal`; a buyer who brings no leverage
+  (no volume, budget, commitment, deadline, repeat business or competing quote), which is what "no commitment" means here;
+  an offer that already fits the buyer's stated budget; and a price within `acceptWithinBps` of list, which is simply
+  accepted.
+- **When it accepts.** The buyer's price is at or above the agent's next offer, or within `closeWithinBps` of the
+  standing offer and above this buyer's limit.
+- **Stalling.** A round with nothing new (the same lowball, inching up, asking for the lowest price) holds the price.
+  After `stallRounds` such rounds the agent makes a best and final offer (below list it stands until `expiresAt`);
+  after that it pauses price talk. A commitment, a date or more units resumes it. After `maxRounds` price rounds the
+  next offer is final.
+- **Expiry.** An agent offer below list, and a buyer price the agent accepts below list, stands for
+  `offerTtlSeconds`; the deadline the buyer is shown (also on a best and final or a paused offer for a new quantity) is
+  the one recorded, and repeating an offer never extends it. `POST /quotes` on it after that answers 409 "That offer
+  stood until 5 Dec 2026, 12:00 UTC and has expired. Ask the agent for a fresh offer.", also when a later turn has
+  taken the card off the table. A buyer who comes back and takes the same price again gets it for a fresh period. The
+  deadline is checked before any quote setup (an open quote is not reused after it) and again just before the quote is
+  stored, and a quote on such a price expires at the price's deadline when that comes before the seller's quote TTL, so
+  neither a quote nor its signed terms outlive the offer. A discounted agent price whose record is gone (the
+  negotiation keeps the latest 32) counts as expired. List-price offers do not expire this way: a best and final offer
+  at list states no deadline. An agent offer priced under rules the seller has since changed is dropped from the table
+  in favour of the fresh list option, and a stored best and final offer the current rules no longer allow gives way to
+  a price they do.
+- **The floor stays private.** Prompts carry only the public offers and the agent's stance, with no figure from the
+  negotiation. On a price turn a model never states a price: every sentence it writes that carries a figure (digits,
+  amounts or numbers in words, percentages, dates), talks about price, discounts, offers, budgets, limits or moving on
+  price, or is not in Latin script is removed, and the price statement is the concession policy's own sentence
+  ([`composeNegotiationReply`](../server/src/agent/rule-based.ts)), so neither the buyer's number nor a phrase about a
+  limit can reach the buyer as the agent's offer. Answers from the seller's site to other questions in the same message
+  ("$850? What colours?") follow it. On other turns a model reply that quotes a figure not in the offers, or talks about
+  a floor, a minimum or the lowest price, is replaced by the deterministic reply. A price below the floor is answered like any other low price (countered or held), never with a refusal that
+  would locate the floor. The seller's decision log (sealed) records each round with the walk-away, this buyer's limit
+  and the leverage behind it.
+
+The negotiation memory is `negotiations.concession` (rounds, concessions given, stall count, the buyer's last price, a
+final offer and offer expiries); the seller view returns it as `concession`. Each price round's turns, decision log and
+the negotiation's candidates and concession state are written in one transaction, so a decision the buyer sees always
+names an offer the negotiation holds.
+
+Per-product settings: `PATCH /api/app/products/:id/policy` with `negotiation` (each field optional; sent fields replace
+the stored ones; `null` resets to the defaults). They are tactics within the limits, so they are not part of the policy
+commitment.
+
+| Field | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `acceptWithinBps` | 200 | 0–2000 | A price within this much of list is accepted at once (not on small orders). |
+| `smallOrderTotal` | "100000000" ($100) | micro-USDC | Orders whose list total is at or below this get no discount. |
+| `uncommittedShareBps` | 7000 | 0–10000 | Most of the room a buyer without a firm commitment can earn. |
+| `stepBps` | 5000 | 1000–9000 | Share of the remaining room each concession gives. |
+| `minMoveBps` | 100 | 0–2000 | How far (of list) the buyer's own price must rise to count as a move (also at least 15% of the gap). |
+| `closeWithinBps` | 100 | 0–1000 | Accept when the buyer is this close (of list) to the standing offer and above their limit. |
+| `stallRounds` | 2 | 1–10 | Rounds with nothing new before a best and final offer. |
+| `maxRounds` | 6 | 2–30 | Price rounds before the next offer is final. |
+| `offerTtlSeconds` | 86400 | 300–2592000 | How long an agent offer below list stands. |
 
 ## Quotes and acceptance
 
@@ -171,7 +253,7 @@ POST /api/app/session/sandbox            -> { org: { slug, name, label: "sandbox
 GET  /api/app/overview                   -> { quotes, approvalsPending, dealsFunded, fundedValue, earnedSettled, pendingLiability, refunded, usageUnits, labels }
 GET  /api/app/products                   -> [ProductWithPrivate]
 GET  /api/app/products/:id               -> ProductWithPrivate   // includes cost model + policy + preview test cases
-PATCH /api/app/products/:id/policy       PolicyUpdateBody -> ProductWithPrivate (new policy version)
+PATCH /api/app/products/:id/policy       PolicyUpdateBody -> ProductWithPrivate (new policy version; `negotiation` settings below)
 PATCH /api/app/products/:id/cost         CostUpdateBody   -> ProductWithPrivate (new cost version; existing deals untouched)
 POST /api/app/products/:id/preview       { desiredUnits?, budget? } -> { candidates: [Candidate with economics] }
 GET  /api/app/negotiations?q=             -> [NegotiationSummary]   // newest 100; with q, the newest 100 matching it (see "List search")
