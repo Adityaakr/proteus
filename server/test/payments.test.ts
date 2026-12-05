@@ -378,6 +378,15 @@ describe("payment settings", () => {
     expect(withWallet.store.data.orgs[0]).toMatchObject({ ownerAddress: "0xabcabcabcabcabcabcabcabcabcabcabcabcabca" });
   });
 
+  it("a new seller with no wallet yet can save a UPI ID and take rupees; only turning USDC on asks for a wallet", async () => {
+    // A fresh email sign-up: default settings (USDC on, rupees on without a UPI ID), no payout wallet.
+    const s = setup({ org: { payments: defaultPayments("IN") } });
+    const view = await savePaymentSettings(s.deps, "org_1", "usr_1", { inr: { upiVpa: "shoonya@okhdfcbank", upiName: "Shoonya Prints" } });
+    expect(view).toMatchObject({ payee: null, accepted: { inr: true, upi: true, usdc: false } });
+    expect(s.store.data.orgs[0]!.payments).toMatchObject({ inr: { enabled: true, upiVpa: "shoonya@okhdfcbank" } });
+    expect(await status(savePaymentSettings(s.deps, "org_1", "usr_1", { usdc: { enabled: true } }))).toBe(409);
+  });
+
   it("a USDC seller from before keeps its USDC deals and is never offered a rupee order", async () => {
     const { deps } = setup({ org: { payments: null, payeeAddress: "0x1111111111111111111111111111111111111111" } });
     expect((await paymentSettingsView(deps, "org_1")).accepted).toMatchObject({ usdc: true, inr: false, international: false });

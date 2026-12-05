@@ -54,7 +54,8 @@ export async function paymentSettingsView(deps: PaymentDeps, orgId: string) {
 
 /**
  * Saves the settings. Turning USDC on needs a payout wallet: the seller's own, or the owner's primary linked wallet
- * (the site makes the owner an embedded wallet first when it has none). 409 `wallet_required` otherwise.
+ * (the site makes the owner an embedded wallet first when it has none). 409 `wallet_required` otherwise. A save that
+ * does not turn USDC on never needs one, so a seller can take rupees before its wallet exists.
  */
 export async function savePaymentSettings(deps: PaymentDeps, orgId: string, userId: string | null, body: PaymentsPatch) {
   const org = await loadOrg(deps, orgId);
@@ -63,8 +64,10 @@ export async function savePaymentSettings(deps: PaymentDeps, orgId: string, user
   let wallet: { payeeAddress: string; ownerAddress?: string } | undefined;
   if (next.usdc.enabled && !org.payeeAddress) {
     const w = userId ? await deps.primaryWallet(userId) : undefined;
-    if (!w) throw new HttpError(409, "USDC payments need a wallet to receive them. Create one, then turn USDC on again.", { code: "wallet_required" });
-    wallet = { payeeAddress: w, ...(org.ownerAddress ? {} : { ownerAddress: w }) };
+    // Only a save that turns USDC on needs the wallet now. USDC is on by default, so a save that only touches rupees
+    // or the international link goes through without one; buyers are offered USDC once a wallet is linked.
+    if (w) wallet = { payeeAddress: w, ...(org.ownerAddress ? {} : { ownerAddress: w }) };
+    else if (body?.usdc?.enabled === true) throw new HttpError(409, "USDC payments need a wallet to receive them. Create one, then turn USDC on again.", { code: "wallet_required" });
   }
   await deps.store.setOrgPayments(orgId, next, wallet);
   return paymentSettingsView(deps, orgId);
