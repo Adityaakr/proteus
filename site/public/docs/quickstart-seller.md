@@ -30,7 +30,7 @@ Sell → Seller settings → How you get paid. Buyers always pay you directly, t
 | Rupees by UPI to your own UPI ID | Buyers in India. On by default for Indian businesses. | The buyer scans a QR code or taps a UPI app link with the amount and a PRT- reference filled in, and may give you the UTR. You confirm once it shows in your bank or UPI app. |
 | Your own Razorpay or Cashfree account | Buyers who want cards, netbanking or UPI with automatic confirmation | A payment link on your account; the gateway's signed webhook marks it paid, for the exact amount, once. Test keys on testnet, live keys on mainnet. |
 | Your own international collection account (Skydo, PayPal, a gateway's international option, bank transfer) | Buyers outside India | The buyer pays in US dollars through your link or instructions and gives the reference; you confirm. |
-| USDC escrow | Buyers anywhere and AI agents | Prepaid into escrow on Arc and released as you deliver, as below. On by default for businesses outside India. |
+| USDC escrow | Buyers anywhere and AI agents | Prepaid into escrow on Arc and released as you deliver, as below. On by default for every business; Indian businesses take rupees (UPI) too. |
 
 _You can ask for an advance first (for example 30%) and request the balance from the order later. Orders and their audit trail are under Sell → Orders, and in the seller API (orders:read, orders:write)._
 

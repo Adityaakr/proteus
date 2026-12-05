@@ -38,6 +38,7 @@ const EVENT_LABEL: Record<string, string> = {
   order_cancelled: "Order cancelled",
   gateway_link_created: "Gateway payment link opened",
   gateway_amount_mismatch: "Gateway paid a different amount (not applied)",
+  gateway_other_currency: "Gateway paid in another currency (not applied)",
 };
 
 export default function OrderDetail() {
@@ -129,6 +130,7 @@ function auditDetail(currency: string, d: Record<string, unknown> | null): strin
   if (!d) return "";
   const parts: string[] = [];
   if (typeof d.amount === "string") parts.push(fmtMinor(typeof d.to === "string" ? d.to : currency, d.amount));
+  if (typeof d.paid === "string") parts.push(`paid ${fmtMinor(typeof d.currency === "string" ? d.currency.toUpperCase() : currency, d.paid)}`);
   if (typeof d.via === "string") parts.push(`via ${d.via}`);
   if (typeof d.refLast4 === "string") parts.push(`reference …${d.refLast4}`);
   if (typeof d.reason === "string") parts.push(`"${d.reason}"`);

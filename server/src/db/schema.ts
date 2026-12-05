@@ -153,7 +153,7 @@ export const orgs = pgTable("orgs", {
  * account or collection link: Proteus never holds the money. USDC payments go into the escrow contract on Arc.
  */
 export interface OrgPayments {
-  /** Where the business is based. "IN": rupees on by default. "GLOBAL": USDC on by default. */
+  /** Where the business is based. USDC is on by default for both; "IN" also turns rupees on. */
   region: "IN" | "GLOBAL";
   /** Rupees: to the seller's own UPI ID, and through its own Razorpay or Cashfree account when one is connected. */
   inr: { enabled: boolean; upiVpa?: string; upiName?: string; advancePct?: number };
