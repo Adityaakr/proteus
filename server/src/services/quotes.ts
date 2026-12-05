@@ -221,7 +221,7 @@ export async function quoteView(quoteId: string, buyer?: Address) {
     terms: terms ? bigintsToStrings(terms) : null,
     typedData: terms && escrow ? bigintsToStrings({ domain: domain(env.CHAIN_ID, escrow), types: TERMS_TYPES, primaryType: "Terms", message: terms }) : null,
     publicTerms: q.publicTerms,
-    payments: { ...payments, checkoutPath: `/checkout/offer/${q.id}` },
+    payments: { ...payments, checkoutPath: `/pay/offer/${q.id}` },
     approval: approval ? { id: approval.id, status: approval.status, reason: toPublicCandidate(c).publicReasons.join(" "), decidedAt: approval.decidedAt, decisionReason: approval.decisionReason } : undefined,
     labels: { seller: lp.org.label, network: features.network },
   };
@@ -343,7 +343,7 @@ export async function sellerQuotes(orgId: string, limit = 200) {
       createdAt: q.createdAt,
       dealId: deals.find((d) => d.quoteId === q.id)?.id ?? null,
       order: order ? { id: order.id, status: order.status, currency: order.currency } : null,
-      offerUrl: `${env.WEB_ORIGIN.replace(/\/$/, "")}/checkout/offer/${q.id}`,
+      offerUrl: `${env.WEB_ORIGIN.replace(/\/$/, "")}/pay/offer/${q.id}`,
     };
   });
 }

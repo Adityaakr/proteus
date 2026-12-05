@@ -33,6 +33,8 @@ const ReviewList = lazy(() => import("./app/review/ReviewList"));
 const EmbedAgent = lazy(() => import("./app/embed/EmbedAgent"));
 const CustomerTalk = lazy(() => import("./app/embed/CustomerTalk"));
 const ReviewRecord = lazy(() => import("./app/review/ReviewRecord"));
+const PayOffer = lazy(() => import("./app/pay/PayOffer"));
+const PayOrder = lazy(() => import("./app/pay/PayOrder"));
 
 // The sell side (/app/sell/*) is owned by a sibling module. Resolve it with a glob so the build never
 // breaks while site/src/app/sell/SellRoutes.tsx does not exist yet.
@@ -76,6 +78,9 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/records/:publicId" element={<ReviewRecord />} />
               <Route path="/embed/talk/:token" element={<CustomerTalk />} />
               <Route path="/embed/:sellerSlug" element={<EmbedAgent />} />
+              {/* Paying a seller directly (rupees or international): public, no sign-in. */}
+              <Route path="/pay/offer/:quoteId" element={<PayOffer />} />
+              <Route path="/pay/:publicId" element={<PayOrder />} />
               <Route element={<AuthRoot />}>
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/invite" element={<InvitePage />} />

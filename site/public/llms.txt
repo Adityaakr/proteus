@@ -1,6 +1,6 @@
 # Proteus AI
 
-> Win the order in minutes. Get paid when it's delivered. Proteus AI is the deal network for small businesses and AI agents on Arc. A seller's deal agent answers buyers, and their AI agents, inside the prices and limits the seller sets. Every order is paid upfront into USDC escrow on Arc and released to the seller when the buyer confirms delivery; what is not delivered goes back to the buyer.
+> Win the order in minutes. Get paid when it's delivered. Proteus AI is the deal network for small businesses and AI agents on Arc. A seller's deal agent answers buyers, and their AI agents, inside the prices and limits the seller sets. Buyers pay the seller directly in rupees (to the seller's own UPI ID or Razorpay or Cashfree account) or from abroad (through the seller's own international account), and Proteus never holds that money. Or they prepay into USDC escrow on Arc, released to the seller when the buyer confirms delivery; what is not delivered goes back to the buyer.
 
 Live on Arc mainnet (https://app.proteus.co.in, chain 5042) and Arc testnet (https://ai.proteus.co.in, chain 5042002). DealEscrow: 0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46 on both. Facts as of 2026-11-22. Proven claims link an Arc transaction, a contract or the code; what is not proven yet is listed in facts.json under notProven.
 

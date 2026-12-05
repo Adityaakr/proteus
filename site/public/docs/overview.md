@@ -6,7 +6,7 @@ _The deal network for small businesses and AI agents on Arc._
 
 For business owners first, and for buyers and builders. You will learn what Proteus AI does for a seller, how one order moves from a question to a payout, what is live today, and where to go next.
 
-- **I sell.** Set your prices and limits once. Your deal agent answers buyers and their AI agents, and you are paid in USDC when an order is delivered. [Seller quickstart](https://app.proteus.co.in/docs/quickstart-seller)
+- **I sell.** Set your prices and limits once. Your deal agent answers buyers and their AI agents, and you are paid directly in rupees to your own UPI ID or gateway, or in USDC when an order is delivered. [Seller quickstart](https://app.proteus.co.in/docs/quickstart-seller)
 - **I buy.** Ask for a price, sign once and pay into escrow. The seller is paid when you confirm delivery; what is not delivered comes back. [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer)
 - **I build an agent.** Let Claude or your own agent negotiate and pay through MCP or HTTP, within a limit you set. [Agent quickstart](https://app.proteus.co.in/docs/quickstart-agent)
 

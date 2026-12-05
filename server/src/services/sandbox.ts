@@ -80,8 +80,8 @@ const ORDERS: readonly FixtureOrder[] = Object.freeze([
 ]);
 
 const QUOTES = Object.freeze([
-  { id: "q_sandbox_upi", negotiationId: "neg_sandbox_upi", productId: "prd_sandbox_tees", status: "approved", product: "Custom tees", tier: "Bulk", units: "70", unitLabel: "tee", prepaidTotal: "485550000", localPrice: { currency: "INR", unitPrice: "642.86", total: "45000.00", stated: true, rate: SANDBOX_RATE_JSON() }, expiresAt: AT("17"), createdAt: AT("16"), dealId: null, order: { id: "ord_sandbox_upi", status: "part_paid", currency: "INR" }, offerUrl: `${ORIGIN}/checkout/offer/q_sandbox_upi` },
-  { id: "q_sandbox_usdc", negotiationId: "neg_sandbox_usdc", productId: "prd_sandbox_tees", status: "accepted", product: "Custom tees", tier: "Starter", units: "10", unitLabel: "tee", prepaidTotal: "66000000", localPrice: null, expiresAt: AT("19"), createdAt: AT("18"), dealId: "deal_sandbox_active", order: null, offerUrl: `${ORIGIN}/checkout/offer/q_sandbox_usdc` },
+  { id: "q_sandbox_upi", negotiationId: "neg_sandbox_upi", productId: "prd_sandbox_tees", status: "approved", product: "Custom tees", tier: "Bulk", units: "70", unitLabel: "tee", prepaidTotal: "485550000", localPrice: { currency: "INR", unitPrice: "642.86", total: "45000.00", stated: true, rate: SANDBOX_RATE_JSON() }, expiresAt: AT("17"), createdAt: AT("16"), dealId: null, order: { id: "ord_sandbox_upi", status: "part_paid", currency: "INR" }, offerUrl: `${ORIGIN}/pay/offer/q_sandbox_upi` },
+  { id: "q_sandbox_usdc", negotiationId: "neg_sandbox_usdc", productId: "prd_sandbox_tees", status: "accepted", product: "Custom tees", tier: "Starter", units: "10", unitLabel: "tee", prepaidTotal: "66000000", localPrice: null, expiresAt: AT("19"), createdAt: AT("18"), dealId: "deal_sandbox_active", order: null, offerUrl: `${ORIGIN}/pay/offer/q_sandbox_usdc` },
 ]);
 
 /** Ids to try in the docs and the Developers page. */
@@ -176,7 +176,7 @@ function orderDetail(o: FixtureOrder, requests: FixtureRequest[] = o.requests, s
   return {
     id: o.id, publicId: o.publicId, quoteId: o.quoteId, negotiationId: o.negotiationId, productId: o.productId, status, currency: o.currency,
     total: o.total.toString(), totalText: inr(o.total), paid: paid.toString(), paidText: inr(paid), usdcTotal: o.usdcTotal.toString(), rate: SANDBOX_RATE_JSON(),
-    summary: o.summary, buyer: o.buyer, payPage: `${ORIGIN}/checkout/${o.publicId}`, canRequestBalance: false, balanceDue: "0",
+    summary: o.summary, buyer: o.buyer, payPage: `${ORIGIN}/pay/${o.publicId}`, canRequestBalance: false, balanceDue: "0",
     requests: requests.map((r) => ({ id: r.id, seq: r.seq, kind: r.kind, currency: o.currency, amount: r.amount.toString(), amountText: inr(r.amount), reference: r.reference, status: r.status, buyerReference: r.buyerReference, paidVia: r.paidVia, gateway: null, confirmedBy: r.confirmedBy, paidAt: r.paidAt, createdAt: r.createdAt })),
     audit: [
       { id: "pev_sandbox_1", at: AT("16"), actor: "buyer", actorRef: null, event: "order_created", requestId: o.requests[0]!.id, data: { currency: o.currency, total: o.total.toString(), amount: o.requests[0]!.amount.toString(), kind: "advance" } },

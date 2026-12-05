@@ -146,7 +146,7 @@ export default function EmbedAgent() {
     setError(null);
     try {
       const q = await api.createQuote(neg.id, o.candidateId);
-      const url = `${window.location.origin}/app/offers/${q.id}`;
+      const url = `${window.location.origin}/pay/offer/${q.id}`;
       window.open(url, "_blank", "noopener");
       setOpened({ url });
     } catch (err) {

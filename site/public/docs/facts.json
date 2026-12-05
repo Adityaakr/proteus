@@ -1,6 +1,6 @@
 {
   "product": "Proteus AI",
-  "summary": "Proteus AI is the deal network for small businesses and AI agents on Arc. A seller's deal agent answers buyers, and their AI agents, inside the prices and limits the seller sets. Every order is paid upfront into USDC escrow on Arc and released to the seller when the buyer confirms delivery; what is not delivered goes back to the buyer.",
+  "summary": "Proteus AI is the deal network for small businesses and AI agents on Arc. A seller's deal agent answers buyers, and their AI agents, inside the prices and limits the seller sets. Buyers pay the seller directly in rupees (to the seller's own UPI ID or Razorpay or Cashfree account) or from abroad (through the seller's own international account), and Proteus never holds that money. Or they prepay into USDC escrow on Arc, released to the seller when the buyer confirms delivery; what is not delivered goes back to the buyer.",
   "asOf": "2026-11-22",
   "docs": {
     "html": "https://app.proteus.co.in/docs",
@@ -383,7 +383,7 @@
       {
         "method": "POST",
         "path": "/negotiations/{id}/counter",
-        "does": "{ candidateId, targetTotal? | targetUnits? } → decision"
+        "does": "{ candidateId, targetTotal? | targetUnits? } → decision: approved, countered, held, final (with expiresAt when below list), paused, approval_required or rejected"
       },
       {
         "method": "POST",
@@ -582,12 +582,27 @@
       {
         "id": "products:write",
         "label": "Write products and prices",
-        "description": "Change public price tiers and list or unlist a product."
+        "description": "Add products, change public price tiers and list or unlist a product."
       },
       {
         "id": "deliveries:write",
         "label": "Write delivery reports",
         "description": "Record delivered units with proof and post order updates."
+      },
+      {
+        "id": "quotes:read",
+        "label": "Read quotes",
+        "description": "List the offers your agent quoted to buyers, with their status."
+      },
+      {
+        "id": "orders:read",
+        "label": "Read orders",
+        "description": "List orders paid to you directly (rupees or abroad) with each payment and its audit trail."
+      },
+      {
+        "id": "orders:write",
+        "label": "Confirm payments",
+        "description": "Mark a direct payment as received once it reached your account."
       }
     ],
     "endpoints": [
@@ -618,6 +633,129 @@
           {
             "status": "401",
             "when": "The key is missing, unknown, revoked, expired or from the other environment."
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/seller/products",
+        "scope": "products:write",
+        "does": "Add a product you deliver yourself, priced in USD or INR",
+        "status": 201,
+        "params": [
+          {
+            "name": "name",
+            "in": "body",
+            "type": "string",
+            "required": true,
+            "description": "2 to 80 characters."
+          },
+          {
+            "name": "unitLabel",
+            "in": "body",
+            "type": "string",
+            "required": true,
+            "description": "What you count: `tee`, `box`, `hour`. Up to 30 characters."
+          },
+          {
+            "name": "description",
+            "in": "body",
+            "type": "string",
+            "required": true,
+            "description": "What one unit is, as buyers read it, 5 to 300 characters."
+          },
+          {
+            "name": "tiers",
+            "in": "body",
+            "type": "array",
+            "required": true,
+            "description": "1 to 6 tiers with `name`, `includedUnits`, and `unitPriceUsd` or `unitPriceInr`, as in `PATCH /products/:id/tiers`."
+          },
+          {
+            "name": "maxUnitsPerDeal",
+            "in": "body",
+            "type": "string",
+            "required": false,
+            "description": "The most units one order may cover. 10000 when omitted."
+          },
+          {
+            "name": "termDays",
+            "in": "body",
+            "type": "integer",
+            "required": false,
+            "description": "Days you have to deliver, 1 to 365. 30 when omitted."
+          },
+          {
+            "name": "refundPolicy",
+            "in": "body",
+            "type": "string",
+            "required": false,
+            "description": "5 to 500 characters, shown to buyers."
+          },
+          {
+            "name": "maxDiscountPercent",
+            "in": "body",
+            "type": "integer",
+            "required": false,
+            "description": "How far below list your agent may go, 0 to 50. 10 when omitted."
+          },
+          {
+            "name": "floorUnitPriceUsd",
+            "in": "body",
+            "type": "string",
+            "required": false,
+            "description": "The lowest price per unit in dollars, as in `PATCH /products/:id/floor`."
+          },
+          {
+            "name": "floorUnitPriceInr",
+            "in": "body",
+            "type": "string",
+            "required": false,
+            "description": "The lowest price per unit in rupees (needs a rate)."
+          },
+          {
+            "name": "summary",
+            "in": "body",
+            "type": "string",
+            "required": false,
+            "description": "One line for the market listing, up to 160 characters."
+          }
+        ],
+        "example": {
+          "name": "Custom oversized tee",
+          "unitLabel": "tee",
+          "description": "One printed oversized tee, delivered in India",
+          "tiers": [
+            {
+              "name": "Single",
+              "includedUnits": "1",
+              "unitPriceInr": "1050"
+            },
+            {
+              "name": "Bulk",
+              "includedUnits": "50",
+              "unitPriceInr": "900"
+            }
+          ],
+          "maxUnitsPerDeal": "500",
+          "termDays": 14
+        },
+        "errors": [
+          {
+            "status": "400",
+            "when": "A field breaks a rule above; the message names it."
+          },
+          {
+            "status": "401",
+            "when": "The key is missing, unknown, revoked, expired or from the other environment."
+          },
+          {
+            "status": "403",
+            "when": "The key lacks `products:write`."
+          },
+          {
+            "status": "409",
+            "when": "A price or floor is in rupees and you have not set a rate (`details.code` is `rate_required`)."
           }
         ]
       },
@@ -1037,6 +1175,138 @@
             "when": "The key lacks `payments:read`."
           }
         ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/seller/quotes",
+        "scope": "quotes:read",
+        "does": "Offers your agent quoted to buyers, newest first",
+        "status": 200,
+        "params": [],
+        "example": null,
+        "errors": [
+          {
+            "status": "401",
+            "when": "The key is missing, unknown, revoked, expired or from the other environment."
+          },
+          {
+            "status": "403",
+            "when": "The key lacks `quotes:read`."
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/seller/orders",
+        "scope": "orders:read",
+        "does": "Orders paid to you directly (rupees or from abroad), newest first",
+        "status": 200,
+        "params": [],
+        "example": null,
+        "errors": [
+          {
+            "status": "401",
+            "when": "The key is missing, unknown, revoked, expired or from the other environment."
+          },
+          {
+            "status": "403",
+            "when": "The key lacks `orders:read`."
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/seller/orders/:id",
+        "scope": "orders:read",
+        "does": "One order: buyer, each payment request and the audit trail",
+        "status": 200,
+        "params": [
+          {
+            "name": "id",
+            "in": "path",
+            "type": "string",
+            "required": true,
+            "description": "The order's `id` (`ord_…`) from `GET /orders`, not its public pay-page id (`pay_…`)."
+          }
+        ],
+        "example": null,
+        "errors": [
+          {
+            "status": "401",
+            "when": "The key is missing, unknown, revoked, expired or from the other environment."
+          },
+          {
+            "status": "403",
+            "when": "The key lacks `orders:read`."
+          },
+          {
+            "status": "404",
+            "when": "No order with this id belongs to your seller."
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/seller/orders/:id/payments/:requestId/confirm",
+        "scope": "orders:write",
+        "does": "Mark a direct payment as received",
+        "status": 200,
+        "params": [
+          {
+            "name": "id",
+            "in": "path",
+            "type": "string",
+            "required": true,
+            "description": "The order's `id` (`ord_…`) from `GET /orders`, not its public pay-page id (`pay_…`)."
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "type": "string",
+            "required": true,
+            "description": "The payment request's `id` (`preq_…`) from `GET /orders/:id`."
+          },
+          {
+            "name": "via",
+            "in": "body",
+            "type": "string",
+            "required": true,
+            "description": "How it reached you: `upi`, `bank`, `cash`, `card`, `international` or `other`."
+          },
+          {
+            "name": "note",
+            "in": "body",
+            "type": "string",
+            "required": false,
+            "description": "Up to 300 characters for your records."
+          }
+        ],
+        "example": {
+          "via": "upi",
+          "note": "Seen in the bank app"
+        },
+        "errors": [
+          {
+            "status": "400",
+            "when": "`via` is missing or not one of the values above."
+          },
+          {
+            "status": "401",
+            "when": "The key is missing, unknown, revoked, expired or from the other environment."
+          },
+          {
+            "status": "403",
+            "when": "The key lacks `orders:write`."
+          },
+          {
+            "status": "404",
+            "when": "No such order or payment request for your seller."
+          },
+          {
+            "status": "409",
+            "when": "The payment request or order was cancelled."
+          }
+        ]
       }
     ],
     "sandbox": {
@@ -1049,7 +1319,9 @@
         "product": "prd_sandbox_tees",
         "deal": "deal_sandbox_active",
         "settledDeal": "deal_sandbox_settled",
-        "closedDeal": "deal_sandbox_closed"
+        "closedDeal": "deal_sandbox_closed",
+        "order": "ord_sandbox_upi",
+        "orderRequest": "preq_sandbox_balance"
       }
     },
     "errors": [
@@ -1120,6 +1392,21 @@
           "event": "custom_request",
           "title": "A buyer sent a custom request",
           "data": "product, link"
+        },
+        {
+          "event": "order_created",
+          "title": "A buyer placed an order to pay you directly",
+          "data": "orderId, order (its public id), quoteId, product, tier, units, currency, total (paise or cents), amountText, firstAmount, firstAmountText, method, link"
+        },
+        {
+          "event": "payment_reported",
+          "title": "A buyer says they paid: check and confirm",
+          "data": "orderId, order, quoteId, product, currency, total, requestId, reference, amount, amountText, link"
+        },
+        {
+          "event": "payment_confirmed",
+          "title": "A payment to you was confirmed",
+          "data": "orderId, order, quoteId, product, currency, total, requestId, amount, amountText, via (upi, bank, razorpay, cashfree, …), orderStatus, link"
         }
       ],
       "delivery": "https only, public addresses only, no redirects, 5 s timeout, any 2xx is success; up to 5 attempts; deduplicate on id; last 50 attempts in the delivery log"
@@ -1711,6 +1998,38 @@
       "label": "In testing"
     },
     {
+      "claim": "Email sign-in with a one-time code (Privy), with no wallet, PIN or seed phrase; a wallet is made silently only when the account first takes or pays USDC",
+      "network": "offchain",
+      "status": "tested-offchain",
+      "evidence": [
+        {
+          "label": "PrivyAppProvider.tsx",
+          "url": "https://github.com/Adityaakr/proteus/blob/main/site/src/app/auth/PrivyAppProvider.tsx"
+        },
+        {
+          "label": "walletless-signup.test.ts",
+          "url": "https://github.com/Adityaakr/proteus/blob/main/server/test/walletless-signup.test.ts"
+        }
+      ],
+      "label": "In testing"
+    },
+    {
+      "claim": "Rupee payments straight to the seller's own UPI ID (QR and UPI app link with the amount and reference filled in) or its own Razorpay or Cashfree account (signed webhooks); overseas buyers through the seller's own international account; Proteus never receives the money (tested with sandbox keys and mocks, no real payment yet)",
+      "network": "offchain",
+      "status": "tested-offchain",
+      "evidence": [
+        {
+          "label": "orders.ts",
+          "url": "https://github.com/Adityaakr/proteus/blob/main/server/src/services/payments/orders.ts"
+        },
+        {
+          "label": "payments.test.ts",
+          "url": "https://github.com/Adityaakr/proteus/blob/main/server/test/payments.test.ts"
+        }
+      ],
+      "label": "In testing"
+    },
+    {
       "claim": "A Proteus AI phone app",
       "network": "offchain",
       "status": "planned",
@@ -1786,6 +2105,16 @@
     },
     {
       "claim": "Seller API and webhooks: scoped keys for both networks and a public sandbox on Arc testnet",
+      "status": "tested-offchain",
+      "label": "In testing"
+    },
+    {
+      "claim": "Email sign-in with a one-time code (Privy), with no wallet, PIN or seed phrase; a wallet is made silently only when the account first takes or pays USDC",
+      "status": "tested-offchain",
+      "label": "In testing"
+    },
+    {
+      "claim": "Rupee payments straight to the seller's own UPI ID (QR and UPI app link with the amount and reference filled in) or its own Razorpay or Cashfree account (signed webhooks); overseas buyers through the seller's own international account; Proteus never receives the money (tested with sandbox keys and mocks, no real payment yet)",
       "status": "tested-offchain",
       "label": "In testing"
     },
@@ -1985,9 +2314,14 @@
       "group": "Channels"
     },
     {
-      "title": "Email sign-in is testnet only",
-      "detail": "On Arc mainnet, sellers and buyers sign in with a browser wallet. Email sign-in with a Circle wallet runs on Arc testnet and waits for Circle production access on mainnet.",
+      "title": "Email accounts are not merged",
+      "detail": "Email sign-in now uses a one-time code from Privy. An account made earlier with Circle email sign-in is a separate account, and Proteus does not merge accounts by email. Accounts that signed in with a browser wallet keep signing in with it.",
       "group": "Channels"
+    },
+    {
+      "title": "Rupee payments are confirmed by the seller",
+      "detail": "A UPI payment to the seller's own UPI ID is marked paid when the seller confirms it (the buyer's reported reference only flags it); only the seller's own Razorpay or Cashfree account confirms by itself, through its signed webhook. Refunds and disputes for rupee orders are between buyer and seller.",
+      "group": "Payments"
     },
     {
       "title": "One rating predates the checks",

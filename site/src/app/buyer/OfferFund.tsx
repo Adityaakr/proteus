@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Clock3 } from "lucide-react";
 import { ARC_NETWORK_NAMES, defaultNetwork, explorerAddress, publicTermsHash } from "@proteus/domain";
@@ -7,7 +7,7 @@ import { ReasoningText } from "../agentic/ReasoningText";
 import { ActionButton } from "../ui/ActionButton";
 import { LoadingCard } from "../ui/Skeleton";
 import { Money } from "../ui/Money";
-import { MonoValue } from "../ui/misc";
+import { MonoValue, Notice } from "../ui/misc";
 import { useAuth } from "../auth/useAuth";
 import { api, hasNegotiationKey, qk, type Quote } from "../lib/api";
 import { ErrorState, FLOW_STAGES, fmtDateTime, fmtUnits, prettyIntegration } from "./common";
@@ -83,6 +83,12 @@ function OfferView({ quote }: { quote: Quote }) {
             </span>
           </div>
           <p className={f.lede}>Check exactly what you are agreeing to. Funding signs these terms and moves the prepaid amount from your balance into escrow.</p>
+          {(quote.payments?.methods.inr || quote.payments?.methods.international) && quote.status !== "accepted" && (
+            <Notice tone="info" title={quote.payments.methods.usdc ? "Prefer to pay in rupees or from abroad?" : "This seller is paid directly"}>
+              {quote.payments.methods.usdc ? "This seller also takes payment straight to its own account, with no wallet or USDC. " : `${quote.payments.methods.usdcReason ?? ""} `}
+              <Link to={quote.payments.order ? `/pay/${encodeURIComponent(quote.payments.order.id)}` : quote.payments.checkoutPath}>{quote.payments.order ? "Open your payment page" : quote.payments.methods.inr ? "Pay in rupees instead" : "Pay from outside India instead"}</Link>.
+            </Notice>
+          )}
         </header>
 
         <section className={f.section} aria-labelledby="h-terms">

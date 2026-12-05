@@ -21,8 +21,21 @@ import w from "./wallet.module.css";
 export const CUSTODY_NOTE = "Embedded wallet. Your key is split between a hardware enclave and your login. You can export it from the account menu. Proteus AI never holds your key.";
 export const CIRCLE_CUSTODY_NOTE = "Circle Wallet. Your key is split between Circle and the PIN only you know, so every signature and payment is approved by you in Circle's window. Neither Proteus AI nor Circle can sign alone, and there is no single key to export.";
 export default function WalletPage() {
-  const { wallet, provider } = useAuth();
+  const { wallet, provider, ensureWallet } = useAuth();
   const [deposit, setDeposit] = useState(false);
+  const [making, setMaking] = useState(false);
+  const [makeError, setMakeError] = useState<string | null>(null);
+  const make = async () => {
+    setMaking(true);
+    setMakeError(null);
+    try {
+      await ensureWallet();
+    } catch (e) {
+      setMakeError(e instanceof Error ? e.message : "Your wallet could not be set up. Try again.");
+    } finally {
+      setMaking(false);
+    }
+  };
   const [withdraw, setWithdraw] = useState(false);
   const watch = useDepositWatch();
   const { watching: polling, result } = watch;
@@ -32,7 +45,15 @@ export default function WalletPage() {
     <AppShell title="Wallet">
       <PageHeader title="Your wallet" lede="One active wallet for everything: fund deals, pay per call, and receive payouts when you sell." />
       {!wallet ? (
-        <LoadingCard label="Setting up your wallet" lines={3} />
+        making ? (
+          <LoadingCard label="Setting up your wallet" lines={3} />
+        ) : (
+          <Card title="No USDC wallet yet">
+            <p className="body3">You only need one to pay or get paid in USDC. Rupee payments go straight to your UPI ID or gateway without it. We set it up for you in a moment; there is nothing to install or write down.</p>
+            {makeError && <Notice tone="danger">{makeError}</Notice>}
+            <ActionButton onClick={() => void make()}>Set up my USDC wallet</ActionButton>
+          </Card>
+        )
       ) : (
         <div className={w.grid}>
           <div className={w.stack}>

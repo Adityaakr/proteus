@@ -5,7 +5,6 @@ import { ArrowRight, Check } from "lucide-react";
 import { Wordmark } from "../layouts/Wordmark";
 import { ActionButton } from "../ui/ActionButton";
 import { Field } from "../ui/Field";
-import { ArcMark } from "../ui/Marks";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, api, qk } from "../lib/api";
 import { useAuth } from "./useAuth";
@@ -127,7 +126,6 @@ export default function InvitePage() {
                   Continue
                 </ActionButton>
               </motion.form>
-              <motion.p variants={row} className={s.builtOn}><span>Built on</span><ArcMark size={14} /><span>Arc</span></motion.p>
             </motion.section>
           )}
           {done && (

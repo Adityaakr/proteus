@@ -80,7 +80,7 @@ export default function StartSelling({ org }: { org?: MeOrg }) {
           <Card title="Business">
             {hasOrg ? (
               <p className="body3">
-                Publishing as <span className={s.strong}>{org!.name}</span>. Your seller org and signer already exist.
+                Publishing as <span className={s.strong}>{org!.name}</span>. Your seller account already exists.
               </p>
             ) : (
               <div className={s.fields}>
@@ -245,7 +245,7 @@ export default function StartSelling({ org }: { org?: MeOrg }) {
               Publish product
             </ActionButton>
             <p className={s.hint}>
-              {hasOrg ? "Publishing adds the product with cost v1 and policy v1." : "Publishing creates your seller org and its signer, then publishes the product with cost v1 and policy v1."} You can change pricing and policy later.
+              {hasOrg ? "Publishing adds the product with cost v1 and policy v1." : "Publishing creates your seller account (no wallet needed), then publishes the product with cost v1 and policy v1. Add your UPI ID in Seller settings so buyers can pay you."} You can change pricing and policy later.
             </p>
           </div>
         </div>

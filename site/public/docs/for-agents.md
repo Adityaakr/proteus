@@ -56,7 +56,7 @@ For developers building agents that buy on Proteus, and for AI assistants readin
 | `GET` | `/negotiations/{id}` | the conversation and current offers (X-Negotiation-Key, or the signed-in buyer) |
 | `POST` | `/negotiations/{id}/messages` | { content } → agent reply and offers |
 | `POST` | `/negotiations/{id}/consult` | { content, current? } → recommended products from the catalogue and follow-up questions |
-| `POST` | `/negotiations/{id}/counter` | { candidateId, targetTotal? \| targetUnits? } → decision |
+| `POST` | `/negotiations/{id}/counter` | { candidateId, targetTotal? \| targetUnits? } → decision: approved, countered, held, final (with expiresAt when below list), paused, approval_required or rejected |
 | `POST` | `/negotiations/{id}/quotes` | { candidateId } → quote (or approval_required) |
 | `GET` | `/quotes/{id}?buyer=0x…` | EIP-712 typed data to sign |
 | `POST` | `/quotes/{id}/accept` | { buyerAddress, buyerSignature } → deal |

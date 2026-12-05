@@ -288,7 +288,7 @@ describe("the seller's own Razorpay account", () => {
     const { url } = await gatewayCheckout(deps, view.id, view.requests[0]!.id, { provider: "razorpay" });
     expect(url).toBe("https://rzp.io/i/abc");
     const create = calls.at(-1)!;
-    expect(create).toMatchObject({ url: "https://api.razorpay.com/v1/payment_links", method: "POST", body: { amount: 4_500_000, currency: "INR", accept_partial: false, customer: { name: "Asha Rao", email: "asha@example.com" }, callback_url: `https://app.example/checkout/${view.id}` } });
+    expect(create).toMatchObject({ url: "https://api.razorpay.com/v1/payment_links", method: "POST", body: { amount: 4_500_000, currency: "INR", accept_partial: false, customer: { name: "Asha Rao", email: "asha@example.com" }, callback_url: `https://app.example/pay/${view.id}` } });
     expect(create.headers.authorization).toBe(`Basic ${Buffer.from("rzp_test_ABCDEFGH1234:key_secret_1").toString("base64")}`);
     // The same link again until it is paid.
     expect((await gatewayCheckout(deps, view.id, view.requests[0]!.id, { provider: "razorpay" })).url).toBe(url);

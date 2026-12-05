@@ -111,7 +111,7 @@ export default function Overview() {
                 </ul>
               )}
             </section>
-            <p className={d.fine}>Figures are USDC on {ARC_NETWORK_NAMES[defaultNetwork()]} from your own deals table and the chain reconciler. Nothing here is estimated.</p>
+            <p className={d.fine}>Figures are USDC on {ARC_NETWORK_NAMES[defaultNetwork()]} from your own deals table and the chain reconciler. Nothing here is estimated. Orders paid to you directly, in rupees or from abroad, are under <Link to="/app/sell/orders">Orders</Link>.</p>
           </>
         )}
       </QueryView>

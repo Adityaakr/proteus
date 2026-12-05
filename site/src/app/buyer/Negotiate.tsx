@@ -151,7 +151,7 @@ export default function Negotiate() {
     onMutate: (offer) => setAcceptingId(offer.candidateId),
     onSuccess: (q) => {
       qc.setQueryData(qk.quote(q.id), q);
-      navigate(`/app/offers/${q.id}`);
+      navigate(`/pay/offer/${q.id}`);
     },
     onSettled: () => setAcceptingId(null),
   });

@@ -286,7 +286,7 @@ export async function sendOfferLink(org: typeof schema.orgs.$inferSelect, contac
 export async function resolveLink(token: string): Promise<string | null> {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
   const [l] = await db.select().from(schema.whatsappLinks).where(and(eq(schema.whatsappLinks.token, token), gt(schema.whatsappLinks.expiresAt, new Date())));
-  return l ? `/app/offers/${encodeURIComponent(l.quoteId)}` : null;
+  return l ? `/pay/offer/${encodeURIComponent(l.quoteId)}` : null;
 }
 
 /** After the seller approves a quote that started in WhatsApp, send that buyer the link. Best effort. */

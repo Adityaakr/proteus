@@ -303,6 +303,10 @@ export function CircleAuthProvider({ appId, children }: { appId: string; childre
     me: meQ.data,
     meStatus: meStatusOf(meQ, authenticated),
     refetchMe: () => void meQ.refetch(),
+    ensureWallet: async () => {
+      if (wallet) return wallet.address;
+      throw new WalletError(circle ? "Your Proteus AI wallet is still being created. Try again in a moment." : "Connect your browser wallet to use USDC.");
+    },
     getWalletClient,
     exportWallet: async () => {
       throw new WalletError(`${walletLabel({ type: "embedded" })}: the key is split between Circle and your PIN and cannot be exported. Connect an external wallet if you need one you hold yourself.`);

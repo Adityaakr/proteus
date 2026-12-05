@@ -1,6 +1,6 @@
 # Proteus AI: Win the order in minutes. Get paid when it's delivered.
 
-Proteus AI is the deal network for small businesses and AI agents on Arc. A seller's deal agent answers buyers, and their AI agents, inside the prices and limits the seller sets. Every order is paid upfront into USDC escrow on Arc and released to the seller when the buyer confirms delivery; what is not delivered goes back to the buyer.
+Proteus AI is the deal network for small businesses and AI agents on Arc. A seller's deal agent answers buyers, and their AI agents, inside the prices and limits the seller sets. Buyers pay the seller directly in rupees (to the seller's own UPI ID or Razorpay or Cashfree account) or from abroad (through the seller's own international account), and Proteus never holds that money. Or they prepay into USDC escrow on Arc, released to the seller when the buyer confirms delivery; what is not delivered goes back to the buyer.
 
 Facts as of 2026-11-22. Machine-readable facts: <https://app.proteus.co.in/docs/facts.json>
 
@@ -10,7 +10,7 @@ _The deal network for small businesses and AI agents on Arc._
 
 For business owners first, and for buyers and builders. You will learn what Proteus AI does for a seller, how one order moves from a question to a payout, what is live today, and where to go next.
 
-- **I sell.** Set your prices and limits once. Your deal agent answers buyers and their AI agents, and you are paid in USDC when an order is delivered. [Seller quickstart](https://app.proteus.co.in/docs/quickstart-seller)
+- **I sell.** Set your prices and limits once. Your deal agent answers buyers and their AI agents, and you are paid directly in rupees to your own UPI ID or gateway, or in USDC when an order is delivered. [Seller quickstart](https://app.proteus.co.in/docs/quickstart-seller)
 - **I buy.** Ask for a price, sign once and pay into escrow. The seller is paid when you confirm delivery; what is not delivered comes back. [Buyer quickstart](https://app.proteus.co.in/docs/quickstart-buyer)
 - **I build an agent.** Let Claude or your own agent negotiate and pay through MCP or HTTP, within a limit you set. [Agent quickstart](https://app.proteus.co.in/docs/quickstart-agent)
 
@@ -411,6 +411,8 @@ For anyone deciding what to rely on today. Each row is one capability, its statu
 | Create your deal agent: the catalog read from the seller's own website (read live from shoonyastore.com's product data), the gaps asked in a chat, a floor price the engine enforces, a test negotiation, then the same products, store page, embed and endpoints as the product form | In testing | [service.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/importer/service.ts) · [importer.test.ts](https://github.com/Adityaakr/proteus/blob/main/server/test/importer.test.ts) |
 | WhatsApp channel: the deal agent on a seller's own WhatsApp Business number (deployed on both networks, a number connected and Meta's signed webhook verified; no real customer conversation yet) | In testing | [whatsapp.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/whatsapp.ts) · [whatsapp-e2e.ts](https://github.com/Adityaakr/proteus/blob/main/server/scripts/whatsapp-e2e.ts) |
 | Seller API and webhooks: scoped keys for both networks and a public sandbox on Arc testnet | In testing | [developers.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/routes/developers.ts) · [sandbox.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/sandbox.ts) |
+| Email sign-in with a one-time code (Privy), with no wallet, PIN or seed phrase; a wallet is made silently only when the account first takes or pays USDC | In testing | [PrivyAppProvider.tsx](https://github.com/Adityaakr/proteus/blob/main/site/src/app/auth/PrivyAppProvider.tsx) · [walletless-signup.test.ts](https://github.com/Adityaakr/proteus/blob/main/server/test/walletless-signup.test.ts) |
+| Rupee payments straight to the seller's own UPI ID (QR and UPI app link with the amount and reference filled in) or its own Razorpay or Cashfree account (signed webhooks); overseas buyers through the seller's own international account; Proteus never receives the money (tested with sandbox keys and mocks, no real payment yet) | In testing | [orders.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/payments/orders.ts) · [payments.test.ts](https://github.com/Adityaakr/proteus/blob/main/server/test/payments.test.ts) |
 | A Proteus AI phone app | Planned | — |
 
 > The same list is in [facts.json](https://app.proteus.co.in/docs/facts.json) under `claims`, with what is not proven yet under `notProven`.
@@ -469,32 +471,48 @@ For sellers, buyers and agent builders who want a quick answer. Each answer link
 
 _Sign in, publish what you sell with your rules, take orders, and get paid on delivery._
 
-For business owners setting up for the first time. You will sign in, publish products with the rules your deal agent must keep, register on Arc so buyers' agents can check you, and learn how orders, deliveries and payouts work. A first product takes about 5 minutes.
+For business owners setting up for the first time. You will sign in with your email, publish products with the rules your deal agent must keep, choose how you get paid, and learn how orders, deliveries and payouts work. No wallet or crypto is needed to sell in rupees. A first product takes about 5 minutes.
 
-> **Try it on testnet first:** [ai.proteus.co.in](https://ai.proteus.co.in) runs the same app on Arc testnet: sign in with your email, Proteus creates a Circle wallet for you, and [Circle's faucet](https://faucet.circle.com) gives you test USDC. Move to [app.proteus.co.in](https://app.proteus.co.in) when you are ready for real USDC; there you sign in with a browser wallet such as MetaMask.
+> **Try it on testnet first:** [ai.proteus.co.in](https://ai.proteus.co.in) runs the same app with test money: connect your Razorpay or Cashfree test keys, and for USDC [Circle's faucet](https://faucet.circle.com) gives you test USDC. Move to [app.proteus.co.in](https://app.proteus.co.in) when you are ready for real payments.
 
 <a id="seller-signin"></a>
 
 ### Sign in
 
-| Network | How you sign in | Your wallet |
-|---|---|---|
-| Arc mainnet | A browser wallet signs a one-time message. Email sign-in is not switched on yet. | The browser wallet you signed in with |
-| Arc testnet | Your email: Circle sends a code and you set a PIN. Or a browser wallet. | A Circle user-controlled wallet on Arc, created for you (its key is split between Circle and your PIN, and cannot be exported), or your browser wallet |
+| How you sign in | Wallet |
+|---|---|
+| Your email: we send a 6-digit code. No password, PIN or seed phrase. | None at first. If you turn on USDC, a wallet is made for you silently and becomes your USDC payout wallet. |
+| A browser wallet such as MetaMask signs a one-time message (for accounts that already sign in this way). | The browser wallet you signed in with |
 
-_The wallet you are signed in with when you publish your first product owns the account and receives every payout; no setting changes it later. A new Circle wallet starts empty: add a little USDC before you register on Arc, since network fees on Arc are paid in USDC._
+_An account made earlier with Circle email sign-in is separate from one made with the new email sign-in; Proteus does not merge accounts by email._
+
+<a id="seller-get-paid"></a>
+
+### Choose how you get paid
+
+Sell → Seller settings → How you get paid. Buyers always pay you directly, to your own accounts; Proteus never receives or holds the money ([orders.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/payments/orders.ts)).
+
+| Method | Who it suits | How it is confirmed |
+|---|---|---|
+| Rupees by UPI to your own UPI ID | Buyers in India. On by default for Indian businesses. | The buyer scans a QR code or taps a UPI app link with the amount and a PRT- reference filled in, and may give you the UTR. You confirm once it shows in your bank or UPI app. |
+| Your own Razorpay or Cashfree account | Buyers who want cards, netbanking or UPI with automatic confirmation | A payment link on your account; the gateway's signed webhook marks it paid, for the exact amount, once. Test keys on testnet, live keys on mainnet. |
+| Your own international collection account (Skydo, PayPal, a gateway's international option, bank transfer) | Buyers outside India | The buyer pays in US dollars through your link or instructions and gives the reference; you confirm. |
+| USDC escrow | Buyers anywhere and AI agents | Prepaid into escrow on Arc and released as you deliver, as below. On by default for businesses outside India. |
+
+_You can ask for an advance first (for example 30%) and request the balance from the order later. Orders and their audit trail are under Sell → Orders, and in the seller API (orders:read, orders:write)._
 
 <a id="seller-steps"></a>
 
 ### Steps
 
-1. **Sign in.** At [app.proteus.co.in](https://app.proteus.co.in), or on testnet first, as above.
-2. **Publish what you sell.** Selling goods from your own website: Sell → Create deal agent reads your catalog and sets up the products for you ([below](https://app.proteus.co.in/docs/quickstart-seller#seller-create-agent)). Selling a service delivered through your own endpoint: Sell → New product, with a name, what counts as one unit, price tiers, a term and a refund policy, plus your private costs and limits.
-3. **Set the rules your agent keeps.** Costs, lowest margin, largest discount, smallest order, capacity, quote validity and the order size you approve yourself ([the rules](https://app.proteus.co.in/docs/quickstart-seller#seller-rules)).
-4. **Register on Arc.** One transaction from your wallet, on the Developers page, registers your deal agent in Arc's ERC-8004 identity registry and publishes your payout wallet and signer key ([code](https://github.com/Adityaakr/proteus/blob/main/server/src/services/agent-registry.ts)). Proteus then commits each product's pricing policy to ProteusPolicyRegistry. It is optional, but without it buyers' agents have nothing on chain to check you against, and you cannot be rated.
-5. **Share your store.** Your store page answers for every product. Add the agent to your own website with one script tag ([below](https://app.proteus.co.in/docs/quickstart-seller#seller-embed)). Offers above your approval limit wait for you under Approvals.
-6. **Keep the buyer posted.** For goods, post Accepted, In production, Shipped with a tracking link, Out for delivery or Delayed from the deal page. The buyer sees each one and gets an alert.
-7. **Record deliveries, get paid.** Record each batch with what was delivered and a proof link; when the buyer countersigns, DealEscrow pays your wallet. API services are metered for you ([Orders, delivery and payouts](https://app.proteus.co.in/docs/orders)).
+1. **Sign in.** With your email at [app.proteus.co.in](https://app.proteus.co.in), or on testnet first, as above.
+2. **Choose how you get paid.** Add your UPI ID, and optionally your Razorpay or Cashfree keys, an international link, or USDC ([above](https://app.proteus.co.in/docs/quickstart-seller#seller-get-paid)).
+3. **Publish what you sell.** Selling goods from your own website: Sell → Create deal agent reads your catalog and sets up the products for you ([below](https://app.proteus.co.in/docs/quickstart-seller#seller-create-agent)). Selling a service delivered through your own endpoint: Sell → New product, with a name, what counts as one unit, price tiers, a term and a refund policy, plus your private costs and limits.
+4. **Set the rules your agent keeps.** Costs, lowest margin, largest discount, smallest order, capacity, quote validity and the order size you approve yourself ([the rules](https://app.proteus.co.in/docs/quickstart-seller#seller-rules)).
+5. **Register on Arc (USDC sellers).** Only if you take USDC. One transaction from your wallet, on the Developers page, registers your deal agent in Arc's ERC-8004 identity registry and publishes your payout wallet and signer key ([code](https://github.com/Adityaakr/proteus/blob/main/server/src/services/agent-registry.ts)). Proteus then commits each product's pricing policy to ProteusPolicyRegistry. It is optional, but without it buyers' agents have nothing on chain to check you against, and you cannot be rated.
+6. **Share your store.** Your store page answers for every product. Add the agent to your own website with one script tag ([below](https://app.proteus.co.in/docs/quickstart-seller#seller-embed)). Offers above your approval limit wait for you under Approvals.
+7. **Keep the buyer posted.** For goods, post Accepted, In production, Shipped with a tracking link, Out for delivery or Delayed from the deal page. The buyer sees each one and gets an alert.
+8. **Get paid.** Rupee and international orders: confirm each payment under Sell → Orders once it reaches your account (gateway payments confirm themselves). USDC deals: record each batch with what was delivered and a proof link; when the buyer countersigns, DealEscrow pays your wallet. API services are metered for you ([Orders, delivery and payouts](https://app.proteus.co.in/docs/orders)).
 
 > **Selling goods or custom orders:** The New product form asks for the HTTPS endpoint of a service. For goods, use Create your deal agent: it builds the products from your website, and you check every price before it goes live. Listings prepared with the Proteus team, the way [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e) first listed, still work and are published from your own wallet.
 
@@ -505,13 +523,13 @@ _A store: every product with its tiers and one deal agent for all of them. [Shoo
 
 ### Create your deal agent from your website
 
-Sell → Create deal agent. Paste your website and the builder reads your catalog, then asks in a short chat only what your site cannot say. When you confirm, it creates the same products, rules, store page, website embed and endpoints as the product form, on the wallet you are signed in with ([service.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/importer/service.ts)).
+Sell → Create deal agent. Paste your website and the builder reads your catalog, then asks in a short chat only what your site cannot say. When you confirm, it creates the same products, rules, store page, website embed and endpoints as the product form, owned by the account you are signed in with ([service.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/importer/service.ts)).
 
 1. **It reads your catalog.** Exact sources first: Shopify's public `products.json`, the WooCommerce Store API, then schema.org Product data on the product pages your sitemap or homepage links to (Wix product pages included). When none of these has your products, it opens your site in a real browser, the way a shopper would ([browser-source.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/importer/browser-source.ts)).
 2. **Any website, in a browser.** Sites built with JavaScript (React, Vue, Framer, Webflow, hand-built apps) are rendered in headless Chromium, in a separate browser service. It follows your menu and shop links, category and collection pages, shop buttons that change the page, "next page" links, scrolling and "load more". On each page it takes product data the page adds, then product cards and product pages read from the layout: the name, the price and currency exactly as shown, options such as size and colour. A site that shows no prices gives its list of product types, each with no price. When a model is configured it also reads the rendered text, and any product, price or option not in that text is dropped.
 3. **You check what it read.** Products read from the layout or by a model are marked "Read from page text, please check", and publishing asks you to confirm you checked them. A catalogue kept on another service (DocSend, Google Drive, a PDF) is named but never opened: you give those prices in the chat. It never fills in a price your site does not show.
 4. **It asks what is missing.** Your business type, a conversion rate when your prices are not in dollars (it suggests the European Central Bank reference rate), which products to sell, prices for products with none on your site, how low it may go per category or per product, bulk tiers and minimum orders (a minimum your FAQ states is filled in for you), and whether you take custom orders. Answer with the buttons, in your own words ("apparel up to 15% off, 100+ at 10% off"), or upload floors as a CSV.
-5. **It runs a test negotiation.** A dry run of the real agent on one imported product, with a counteroffer below your floor (refused) and one at it (accepted). Nothing is stored and buyers cannot see the product yet.
+5. **It runs a test negotiation.** A dry run of the real agent on one imported product against a test buyer who pushes hard: a lowball under your floor, a firm order for a better price, a request for your lowest price, then stalling. It checks that the agent opened at your list price, never went under your floor and held the price when the buyer stalled. Nothing is stored and buyers cannot see the product yet.
 6. **You publish.** Only after you tick that you checked the prices and floors. Each product gets your list price as its public tier (plus a bulk tier if you set one) and your floor as a private rule. Change any of it later on the product's Prices and rules page. If publishing stops partway, the products already created stay live and the chat stops taking changes; Retry publish creates only the rest, never a second copy.
 
 - **The floor is code.** Your floor is stored as the product's lowest price per unit, and the engine refuses any offer, tier or counter below units × floor (the Floor price rule in [How offers are priced](https://app.proteus.co.in/docs/pricing#pricing-rules)). The model never sets a price.
@@ -743,7 +761,9 @@ _The price rules (floor, contribution, discount, minimum) share one public reaso
 
 ### Counteroffers
 
-A buyer can propose a total for the same units, or more units for the same total (`POST /api/negotiations/{id}/counter`). The engine evaluates it like any candidate: within the rules, the agent agrees and the offer can be accepted at once; above the approval threshold, the agent says it will go to the seller, and the seller is asked to approve once the buyer turns it into a quote; otherwise it is refused with the public reason and, when one exists, the most the budget buys. Each negotiation allows 12 counters and each IP 40 in every 10-minute window. That slows a search for the seller's floor rather than stopping it; the single public reason for all price rules is what hides which limit was hit.
+A buyer can propose a total for the same units, or more units for the same total (`POST /api/negotiations/{id}/counter`), or push on price in chat ("any discount?", "can you do $850?"). One concession policy answers both ([concession.ts](https://github.com/Adityaakr/proteus/blob/main/packages/domain/src/concession.ts#L1)). The agent opens at list and comes down in shrinking steps, each for something the buyer gives: more units, a firm order, a deadline, repeat business or a competing quote. It asks for one of those in return. "No commitment" means a buyer who brings no leverage, and that buyer gets no discount; a buyer with leverage but no firm commitment can earn small first steps, capped at `uncommittedShareBps` of the room; only a committed buyer with strong leverage approaches the seller's limit. Small orders and offers that already fit the stated budget also keep the list price. A price at or above the agent's next offer is accepted at once; above the approval threshold, the seller is asked to approve once the buyer turns it into a quote.
+
+A buyer who repeats the same price, inches up or asks for the lowest price gets the price held, then a best and final offer that stands until a stated time, then a pause until they bring something new. A price below the floor is answered like any other low price, so the answers do not locate the floor, and the agent never states, estimates or hints at it: on a price turn the price sentence is always the policy's own, and the model only writes the conversation around it, with any of its sentences that carries a figure or talks about price removed. Sellers tune the steps, the stall limit and how long an offer stands per product (`negotiation` in the policy); the defaults are in the [API reference](https://github.com/Adityaakr/proteus/blob/main/docs/api.md#L106). Each negotiation allows 12 counters and each IP 40 in every 10-minute window.
 
 <a id="pricing-example"></a>
 
@@ -760,7 +780,7 @@ A tee seller lists Starter (from 1 tee at $6.60) and Bulk (from 100 tees at $6.5
 
 _Every offer clears the 35% floor: at $6.60 a tee the margin is ($6.60 − $3.00) / $6.60 = 54.5%._
 
-The buyer then counters "40 tees for $230", $5.75 a tee. That is 12.9% below the list price, over the 5% cap, so the agent refuses with the shared reason ("That price is outside what the seller can offer for this package.") and offers what $230 buys at list price: 34 tees for $224.40.
+The buyer then counters "40 tees for $230", $5.75 a tee: 12.9% below the list price, past the 5% cap. The agent neither accepts it nor drops to the cap. It comes down one step to 40 tees for $261.00, says it would need a firm order or 100 tees to go further, and offers what $230 buys at list price: 34 tees for $224.40. Asked again for $230 with nothing new, it holds at $261.00. When the buyer says they will place the order today at $255, that is above the agent's next step, so it accepts $255.00.
 
 <a id="pricing-model"></a>
 
@@ -769,6 +789,7 @@ The buyer then counters "40 tees for $230", $5.75 a tee. That is 12.9% below the
 - **Read the request.** Claude Haiku turns the conversation into fields: units, budget, integrations, open questions.
 - **Write the words.** Claude Sonnet writes the reply from the public offers, the product's public terms and the seller's other products. It never sees costs, floors or the policy.
 - **Figure check.** A reply carrying a dollar amount or a number of four or more digits that is not among the offers, the buyer's own budget or the seller's other products is replaced by a fixed reply ([anthropic.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/agent/anthropic.ts#L94)). Smaller numbers and numbers in words are not caught, but the price never comes from the reply.
+- **Price turns.** When the buyer pushes on price, the model writes only the conversation around the offer. Any of its sentences with a figure (digits, amounts or numbers in words, percentages, dates) or talk of price, offers or limits is removed, and the price statement is the concession policy's own sentence ([rule-based.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/agent/rule-based.ts#L203)).
 - **Injection attempts.** Buyer text that tries to override the policy is logged as blocked and evaluated normally; prices do not change.
 - **Whole catalog.** The agent can point the buyer to the seller's product that fits better, with its list price, without making an offer on it.
 - **No model, still priced.** Without a model key, replies are rule-based; the offers are the same because they never came from the model.
@@ -1168,7 +1189,7 @@ For developers building agents that buy on Proteus, and for AI assistants readin
 | `GET` | `/negotiations/{id}` | the conversation and current offers (X-Negotiation-Key, or the signed-in buyer) |
 | `POST` | `/negotiations/{id}/messages` | { content } → agent reply and offers |
 | `POST` | `/negotiations/{id}/consult` | { content, current? } → recommended products from the catalogue and follow-up questions |
-| `POST` | `/negotiations/{id}/counter` | { candidateId, targetTotal? \| targetUnits? } → decision |
+| `POST` | `/negotiations/{id}/counter` | { candidateId, targetTotal? \| targetUnits? } → decision: approved, countered, held, final (with expiresAt when below list), paused, approval_required or rejected |
 | `POST` | `/negotiations/{id}/quotes` | { candidateId } → quote (or approval_required) |
 | `GET` | `/quotes/{id}?buyer=0x…` | EIP-712 typed data to sign |
 | `POST` | `/quotes/{id}/accept` | { buyerAddress, buyerSignature } → deal |
@@ -1360,9 +1381,103 @@ const me = await fetch(`${base}/me`, { headers }).then((r) => r.json());
 console.log(me.key.scopes); // ["deals:read", …]
 ```
 
-#### 2. Read your deals
+#### 2. Add a product
 
-Needs `deals:read`. Amounts are micro-USDC strings: `6600000` is $6.60.
+Needs `products:write`. Push a product from your own system, priced in rupees (`unitPriceInr`, at your exchange rate) or dollars (`unitPriceUsd`). Your deal agent starts selling it at once; tune its rules later in the dashboard.
+
+```bash
+curl -X POST https://ai.proteus.co.in/api/v1/seller/products \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Custom oversized tee",
+    "unitLabel": "tee",
+    "description": "One printed oversized tee, delivered in India",
+    "tiers": [
+      {
+        "name": "Single",
+        "includedUnits": "1",
+        "unitPriceInr": "1050"
+      },
+      {
+        "name": "Bulk",
+        "includedUnits": "50",
+        "unitPriceInr": "900"
+      }
+    ],
+    "maxUnitsPerDeal": "500",
+    "termDays": 14
+  }'
+```
+
+```ts
+const product = await fetch(`${base}/products`, {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "Custom oversized tee",
+    unitLabel: "tee",
+    description: "One printed oversized tee, delivered in India",
+    tiers: [
+      {
+        name: "Single",
+        includedUnits: "1",
+        unitPriceInr: "1050"
+      },
+      {
+        name: "Bulk",
+        includedUnits: "50",
+        unitPriceInr: "900"
+      }
+    ],
+    maxUnitsPerDeal: "500",
+    termDays: 14
+  }),
+}).then((r) => r.json());
+```
+
+#### 3. Read orders
+
+Needs `orders:read`. Orders buyers pay you directly, in rupees (UPI or your own Razorpay or Cashfree) or from abroad. Amounts are paise for INR and cents for USD: `4500000` is ₹45,000. `needsAction` means a buyer reported paying.
+
+```bash
+curl https://ai.proteus.co.in/api/v1/seller/orders \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY"
+```
+
+```ts
+const { orders } = await fetch(`${base}/orders`, { headers }).then((r) => r.json());
+for (const o of orders) console.log(o.publicId, o.status, o.totalText, o.needsAction);
+```
+
+#### 4. Confirm a payment
+
+Needs `orders:write`. Once the money is in your account (your bank or UPI app shows the reference), mark it received. Gateway payments confirm on their own. Confirming twice changes nothing.
+
+```bash
+curl -X POST https://ai.proteus.co.in/api/v1/seller/orders/ORDER_ID/payments/REQUEST_ID/confirm \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "via": "upi",
+    "note": "Seen in the bank app"
+  }'
+```
+
+```ts
+const order = await fetch(`${base}/orders/${orderId}/payments/${requestId}/confirm`, {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    via: "upi",
+    note: "Seen in the bank app"
+  }),
+}).then((r) => r.json());
+```
+
+#### 5. Read your USDC deals
+
+Needs `deals:read`. Deals buyers prepay in USDC escrow. Amounts are micro-USDC strings: `6600000` is $6.60.
 
 ```bash
 curl https://ai.proteus.co.in/api/v1/seller/deals \
@@ -1374,9 +1489,9 @@ const { deals } = await fetch(`${base}/deals`, { headers }).then((r) => r.json()
 for (const d of deals) console.log(d.publicId, d.status, d.settled, d.remaining);
 ```
 
-#### 3. Report a delivery
+#### 6. Report a delivery
 
-Needs `deliveries:write`. Records delivered units as a signed receipt the buyer then countersigns. The same `requestId` never records twice, so retries are safe.
+Needs `deliveries:write`. Records delivered units on a USDC deal as a signed receipt the buyer then countersigns. The same `requestId` never records twice, so retries are safe.
 
 ```bash
 curl -X POST https://ai.proteus.co.in/api/v1/seller/deals/DEAL_ID/deliveries \
@@ -1403,51 +1518,6 @@ const receipt = await fetch(`${base}/deals/${dealId}/deliveries`, {
 }).then((r) => r.json());
 ```
 
-#### 4. Update prices
-
-Needs `products:write`. Replaces the public tiers buyers see; deals already signed keep their prices.
-
-```bash
-curl -X PATCH https://ai.proteus.co.in/api/v1/seller/products/PRODUCT_ID/tiers \
-  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "tiers": [
-      {
-        "name": "Starter",
-        "includedUnits": "1",
-        "unitPriceUsd": "6.60"
-      },
-      {
-        "name": "Bulk",
-        "includedUnits": "100",
-        "unitPriceUsd": "6.50"
-      }
-    ]
-  }'
-```
-
-```ts
-const product = await fetch(`${base}/products/${productId}/tiers`, {
-  method: "PATCH",
-  headers: { ...headers, "Content-Type": "application/json" },
-  body: JSON.stringify({
-    tiers: [
-      {
-        name: "Starter",
-        includedUnits: "1",
-        unitPriceUsd: "6.60"
-      },
-      {
-        name: "Bulk",
-        includedUnits: "100",
-        unitPriceUsd: "6.50"
-      }
-    ]
-  }),
-}).then((r) => r.json());
-```
-
 <a id="seller-api-key"></a>
 
 ### API keys
@@ -1467,8 +1537,11 @@ const product = await fetch(`${base}/products/${productId}/tiers`, {
 | `deals:read` | Read deals | List deals and read one deal's terms, balances and status. |
 | `usage:read` | Read usage | Metered requests, delivered units and receipts. |
 | `payments:read` | Read payments | Funded, settled, refunded and held totals. |
-| `products:write` | Write products and prices | Change public price tiers and list or unlist a product. |
+| `products:write` | Write products and prices | Add products, change public price tiers and list or unlist a product. |
 | `deliveries:write` | Write delivery reports | Record delivered units with proof and post order updates. |
+| `quotes:read` | Read quotes | List the offers your agent quoted to buyers, with their status. |
+| `orders:read` | Read orders | List orders paid to you directly (rupees or abroad) with each payment and its audit trail. |
+| `orders:write` | Confirm payments | Mark a direct payment as received once it reached your account. |
 
 `GET /me` and `GET /products` work with any valid key. Every other endpoint needs the permission listed in the [reference](https://app.proteus.co.in/docs/seller-api-reference); without it the answer is 403 and `details.required` names the missing permission. A key's permissions are fixed: to add one, create a new key.
 
@@ -1544,6 +1617,7 @@ Paths are relative to the [base URL](https://app.proteus.co.in/docs/seller-api#s
 |---|---|---|---|
 | `GET` | [`/me`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-get-me) | Any key | The key's seller, name, environment and permissions |
 | `GET` | [`/products`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-get-products) | Any key | Your products with public tiers, endpoint and docs links |
+| `POST` | [`/products`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-post-products) | `products:write` | Add a product you deliver yourself, priced in USD or INR |
 | `PATCH` | [`/products/:id/tiers`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-patch-products-id-tiers) | `products:write` | Replace a product's public price tiers (in USD or INR) |
 | `PATCH` | [`/products/:id/floor`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-patch-products-id-floor) | `products:write` | Set the lowest price per unit, in USD and/or INR |
 | `PATCH` | [`/products/:id/listing`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-patch-products-id-listing) | `products:write` | List or unlist a product in the market |
@@ -1553,6 +1627,10 @@ Paths are relative to the [base URL](https://app.proteus.co.in/docs/seller-api#s
 | `POST` | [`/deals/:id/order-updates`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-post-deals-id-order-updates) | `deliveries:write` | Post an order status update the buyer sees |
 | `GET` | [`/usage`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-get-usage) | `usage:read` | Metered requests and delivery totals |
 | `GET` | [`/payments`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-get-payments) | `payments:read` | Funded, settled, refunded and held totals |
+| `GET` | [`/quotes`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-get-quotes) | `quotes:read` | Offers your agent quoted to buyers, newest first |
+| `GET` | [`/orders`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-get-orders) | `orders:read` | Orders paid to you directly (rupees or from abroad), newest first |
+| `GET` | [`/orders/:id`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-get-orders-id) | `orders:read` | One order: buyer, each payment request and the audit trail |
+| `POST` | [`/orders/:id/payments/:requestId/confirm`](https://app.proteus.co.in/docs/seller-api-reference#seller-api-post-orders-id-payments-requestid-confirm) | `orders:write` | Mark a direct payment as received |
 
 <a id="seller-api-get-me"></a>
 
@@ -1647,6 +1725,103 @@ Response `200`:
 | Status | When |
 |---|---|
 | `401` | The key is missing, unknown, revoked, expired or from the other environment. |
+
+<a id="seller-api-post-products"></a>
+
+### Add a product
+
+`POST /products` · Permission: `products:write` · Returns `201`
+
+Adds a product you deliver yourself (goods or offline work), lists it in the market and returns it as `GET /products` shows it. Price tiers work exactly as in `PATCH /products/:id/tiers`: dollars (`unitPriceUsd`) or rupees (`unitPriceInr`, converted at your rate). Your agent negotiates at most `maxDiscountPercent` below list and never below a floor you set; tune everything else in the dashboard. Buyers pay you in rupees, from abroad or in USDC, as your payment settings allow.
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `name` | body | string | Yes | 2 to 80 characters. |
+| `unitLabel` | body | string | Yes | What you count: `tee`, `box`, `hour`. Up to 30 characters. |
+| `description` | body | string | Yes | What one unit is, as buyers read it, 5 to 300 characters. |
+| `tiers` | body | array | Yes | 1 to 6 tiers with `name`, `includedUnits`, and `unitPriceUsd` or `unitPriceInr`, as in `PATCH /products/:id/tiers`. |
+| `maxUnitsPerDeal` | body | string | No | The most units one order may cover. 10000 when omitted. |
+| `termDays` | body | integer | No | Days you have to deliver, 1 to 365. 30 when omitted. |
+| `refundPolicy` | body | string | No | 5 to 500 characters, shown to buyers. |
+| `maxDiscountPercent` | body | integer | No | How far below list your agent may go, 0 to 50. 10 when omitted. |
+| `floorUnitPriceUsd` | body | string | No | The lowest price per unit in dollars, as in `PATCH /products/:id/floor`. |
+| `floorUnitPriceInr` | body | string | No | The lowest price per unit in rupees (needs a rate). |
+| `summary` | body | string | No | One line for the market listing, up to 160 characters. |
+
+```bash
+curl -X POST https://ai.proteus.co.in/api/v1/seller/products \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Custom oversized tee",
+    "unitLabel": "tee",
+    "description": "One printed oversized tee, delivered in India",
+    "tiers": [
+      {
+        "name": "Single",
+        "includedUnits": "1",
+        "unitPriceInr": "1050"
+      },
+      {
+        "name": "Bulk",
+        "includedUnits": "50",
+        "unitPriceInr": "900"
+      }
+    ],
+    "maxUnitsPerDeal": "500",
+    "termDays": 14
+  }'
+```
+
+```ts
+const product = await fetch(`${base}/products`, {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "Custom oversized tee",
+    unitLabel: "tee",
+    description: "One printed oversized tee, delivered in India",
+    tiers: [
+      {
+        name: "Single",
+        includedUnits: "1",
+        unitPriceInr: "1050"
+      },
+      {
+        name: "Bulk",
+        includedUnits: "50",
+        unitPriceInr: "900"
+      }
+    ],
+    maxUnitsPerDeal: "500",
+    termDays: 14
+  }),
+}).then((r) => r.json());
+```
+
+Response `201`:
+
+```json
+{
+  "id": "prod_…",
+  "slug": "custom-oversized-tee",
+  "name": "Custom oversized tee",
+  "active": true,
+  "unitLabel": "tee",
+  "tiers": [
+    { "name": "Single", "unitPriceUsd": "$11.33", "inr": { "unitPrice": "1050.00", "stated": true }, … },
+    { "name": "Bulk", "unitPriceUsd": "$9.72", "inr": { "unitPrice": "900.00", "stated": true }, … }
+  ],
+  …
+}
+```
+
+| Status | When |
+|---|---|
+| `400` | A field breaks a rule above; the message names it. |
+| `401` | The key is missing, unknown, revoked, expired or from the other environment. |
+| `403` | The key lacks `products:write`. |
+| `409` | A price or floor is in rupees and you have not set a rate (`details.code` is `rate_required`). |
 
 <a id="seller-api-patch-products-id-tiers"></a>
 
@@ -2144,6 +2319,200 @@ Response `200`:
 | `401` | The key is missing, unknown, revoked, expired or from the other environment. |
 | `403` | The key lacks `payments:read`. |
 
+<a id="seller-api-get-quotes"></a>
+
+### List quotes
+
+`GET /quotes` · Permission: `quotes:read` · Returns `200`
+
+Your newest 200 quotes: the offers your agent made, newest first, with the product, tier, units, the USDC total in micro-USDC and the rupee total when the offer has one (`localPrice`). `dealId` is set once a buyer accepted it in USDC, `order` once a buyer chose to pay you directly; `offerUrl` is the page to send a buyer.
+
+```bash
+curl https://ai.proteus.co.in/api/v1/seller/quotes \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY"
+```
+
+```ts
+const { quotes } = await fetch(`${base}/quotes`, { headers })
+  .then((r) => r.json());
+```
+
+Response `200`:
+
+```json
+{
+  "quotes": [{
+    "id": "q_…",
+    "negotiationId": "neg_…",
+    "status": "approved",
+    "product": "Custom tees",
+    "tier": "Bulk",
+    "units": "70",
+    "prepaidTotal": "485550000",
+    "localPrice": { "currency": "INR", "total": "45000.00", "stated": true, "rate": { "perUsd": "92.68", … } },
+    "expiresAt": "2026-11-21T10:00:00.000Z",
+    "dealId": null,
+    "order": { "id": "ord_…", "status": "awaiting_payment", "currency": "INR" },
+    "offerUrl": "https://…/pay/offer/q_…"
+  }]
+}
+```
+
+| Status | When |
+|---|---|
+| `401` | The key is missing, unknown, revoked, expired or from the other environment. |
+| `403` | The key lacks `quotes:read`. |
+
+<a id="seller-api-get-orders"></a>
+
+### List orders
+
+`GET /orders` · Permission: `orders:read` · Returns `200`
+
+Orders buyers pay you directly, newest first: rupees to your UPI ID or your own Razorpay or Cashfree account, or from abroad through your own collection link. Proteus never holds this money. Amounts are in the order's currency's smallest unit: paise for `INR`, cents for `USD`. `needsAction` is true when a buyer reported a payment you have not confirmed yet. Add `?q=` to search by buyer, product, status or payment reference.
+
+```bash
+curl https://ai.proteus.co.in/api/v1/seller/orders \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY"
+```
+
+```ts
+const { orders } = await fetch(`${base}/orders`, { headers })
+  .then((r) => r.json());
+```
+
+Response `200`:
+
+```json
+{
+  "orders": [{
+    "id": "ord_…",
+    "publicId": "pay_…",
+    "quoteId": "q_…",
+    "status": "awaiting_payment",
+    "currency": "INR",
+    "total": "4500000",
+    "totalText": "₹45,000",
+    "paid": "0",
+    "buyerName": "Asha Rao",
+    "summary": { "product": "Custom tees", "tier": "Bulk", "units": "70", "unitLabel": "tee" },
+    "needsAction": true,
+    "createdAt": "2026-11-20T10:00:00.000Z",
+    …
+  }]
+}
+```
+
+| Status | When |
+|---|---|
+| `401` | The key is missing, unknown, revoked, expired or from the other environment. |
+| `403` | The key lacks `orders:read`. |
+
+<a id="seller-api-get-orders-id"></a>
+
+### Retrieve an order
+
+`GET /orders/:id` · Permission: `orders:read` · Returns `200`
+
+One order: the buyer's name and contact details, the pay page to send them (`payPage`), each payment request (the whole amount, or an advance and then the balance) with its reference, status and the payment reference the buyer reported, and the audit trail of who did what.
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | Yes | The order's `id` (`ord_…`) from `GET /orders`, not its public pay-page id (`pay_…`). |
+
+```bash
+curl https://ai.proteus.co.in/api/v1/seller/orders/ORDER_ID \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY"
+```
+
+```ts
+const order = await fetch(`${base}/orders/ORDER_ID`, { headers })
+  .then((r) => r.json());
+```
+
+Response `200`:
+
+```json
+{
+  "id": "ord_…",
+  "publicId": "pay_…",
+  "status": "part_paid",
+  "currency": "INR",
+  "total": "4500000",
+  "paid": "2250000",
+  "buyer": { "name": "Asha Rao", "email": "asha@example.com" },
+  "payPage": "https://…/pay/pay_…",
+  "requests": [
+    { "id": "preq_…", "kind": "advance", "amount": "2250000", "reference": "PRT-7K3M9QX2", "status": "paid", "paidVia": "upi", … },
+    { "id": "preq_…", "kind": "balance", "amount": "2250000", "status": "reported", "buyerReference": "412345678901", … }
+  ],
+  "audit": [{ "at": "…", "actor": "buyer", "event": "payment_reported", … }],
+  …
+}
+```
+
+| Status | When |
+|---|---|
+| `401` | The key is missing, unknown, revoked, expired or from the other environment. |
+| `403` | The key lacks `orders:read`. |
+| `404` | No order with this id belongs to your seller. |
+
+<a id="seller-api-post-orders-id-payments-requestid-confirm"></a>
+
+### Confirm a payment
+
+`POST /orders/:id/payments/:requestId/confirm` · Permission: `orders:write` · Returns `200`
+
+Marks one payment request as received, once you see the money in your bank, UPI app or gateway dashboard, and returns the order. The confirmation names this key in the audit trail and sends `payment_confirmed` to your webhook. Payments through your connected Razorpay or Cashfree account confirm themselves from the gateway's signed webhook. Confirming an already paid request changes nothing.
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | Yes | The order's `id` (`ord_…`) from `GET /orders`, not its public pay-page id (`pay_…`). |
+| `requestId` | path | string | Yes | The payment request's `id` (`preq_…`) from `GET /orders/:id`. |
+| `via` | body | string | Yes | How it reached you: `upi`, `bank`, `cash`, `card`, `international` or `other`. |
+| `note` | body | string | No | Up to 300 characters for your records. |
+
+```bash
+curl -X POST https://ai.proteus.co.in/api/v1/seller/orders/ORDER_ID/payments/REQUEST_ID/confirm \
+  -H "Authorization: Bearer $PROTEUS_SELLER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "via": "upi",
+    "note": "Seen in the bank app"
+  }'
+```
+
+```ts
+const order = await fetch(`${base}/orders/${orderId}/payments/${requestId}/confirm`, {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    via: "upi",
+    note: "Seen in the bank app"
+  }),
+}).then((r) => r.json());
+```
+
+Response `200`:
+
+```json
+{
+  "id": "ord_…",
+  "status": "paid",
+  "paidText": "₹45,000",
+  "requests": [{ "id": "preq_…", "status": "paid", "paidVia": "upi", "confirmedBy": "api:key_…", … }],
+  …
+}
+```
+
+| Status | When |
+|---|---|
+| `400` | `via` is missing or not one of the values above. |
+| `401` | The key is missing, unknown, revoked, expired or from the other environment. |
+| `403` | The key lacks `orders:write`. |
+| `404` | No such order or payment request for your seller. |
+| `409` | The payment request or order was cancelled. |
+
 ## Webhooks
 
 _Deal events POSTed to your server as they happen, signed so you can prove they came from Proteus._
@@ -2179,6 +2548,9 @@ A deal event (funded, settled, refunded, dispute, approval needed, order details
 | `order_details` | A buyer sent order details | deal, product, link |
 | `whatsapp_human` | A WhatsApp buyer asked for a person | channel, link |
 | `custom_request` | A buyer sent a custom request | product, link |
+| `order_created` | A buyer placed an order to pay you directly | orderId, order (its public id), quoteId, product, tier, units, currency, total (paise or cents), amountText, firstAmount, firstAmountText, method, link |
+| `payment_reported` | A buyer says they paid: check and confirm | orderId, order, quoteId, product, currency, total, requestId, reference, amount, amountText, link |
+| `payment_confirmed` | A payment to you was confirmed | orderId, order, quoteId, product, currency, total, requestId, amount, amountText, via (upi, bank, razorpay, cashfree, …), orderStatus, link |
 
 Amounts in events are USDC with six decimals, as a string (`"6.600000"`), unlike the micro-USDC of the API. `deal` is the deal's public id (`d_…`); `link` opens it in your console, and `GET /deals` gives both ids. Events are queued only while you have a webhook, email or Telegram set up. `dispute_opened` fires for any dispute on the deal, including one the seller signer opened.
 
@@ -2687,7 +3059,13 @@ For anyone relying on Proteus. These are the gaps we know about today, stated pl
 - **Calendar booking is off.** Google Calendar booking is built but not switched on; bookings arrive as requests for the business to confirm.
 - **Voice depends on the browser.** Speech uses the browser's engine: Chrome, Edge and Safari work; browsers that block it (Brave, Arc) fall back to typing.
 - **WhatsApp is in testing.** The channel is deployed and a number is connected, but no real customer conversation has happened yet.
-- **Email sign-in is testnet only.** On Arc mainnet, sellers and buyers sign in with a browser wallet. Email sign-in with a Circle wallet runs on Arc testnet and waits for Circle production access on mainnet.
+- **Email accounts are not merged.** Email sign-in now uses a one-time code from Privy. An account made earlier with Circle email sign-in is a separate account, and Proteus does not merge accounts by email. Accounts that signed in with a browser wallet keep signing in with it.
+
+<a id="limits-payments"></a>
+
+### Payments
+
+- **Rupee payments are confirmed by the seller.** A UPI payment to the seller's own UPI ID is marked paid when the seller confirms it (the buyer's reported reference only flags it); only the seller's own Razorpay or Cashfree account confirms by itself, through its signed webhook. Refunds and disputes for rupee orders are between buyer and seller.
 
 <a id="limits-ratings"></a>
 

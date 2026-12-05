@@ -129,7 +129,7 @@ async function settleStatus(deps: PaymentDeps, o: OrderRow): Promise<string> {
 }
 
 const sellerLink = (deps: PaymentDeps, o: Pick<OrderRow, "id">) => `${deps.origin}/app/sell/orders/${o.id}`;
-export const payPageOf = (deps: Pick<PaymentDeps, "origin">, o: Pick<OrderRow, "publicId">) => `${deps.origin}/checkout/${o.publicId}`;
+export const payPageOf = (deps: Pick<PaymentDeps, "origin">, o: Pick<OrderRow, "publicId">) => `${deps.origin}/pay/${o.publicId}`;
 
 function notifyPayload(deps: PaymentDeps, o: OrderRow, extra: Record<string, unknown> = {}) {
   const s = o.summary as Summary;

@@ -294,7 +294,7 @@ GET  /api/me/negotiations?q=   -> [NegotiationSummary]   (negotiations started b
 GET  /api/me/deals?q=          -> [DealSummary]          (deals where buyerAddress is one of the user's wallets; newest 100, or the newest 100 matching q)
 GET  /api/me/activity          -> { negotiations, deals, payPerCall: { calls, spent } }
 
-POST /api/orgs                 { name, slug? }             -> org (creates the user's seller org; one per user; issues the org's seller signer)
+POST /api/orgs                 { name, slug?, brand?, region? } -> org (creates the user's seller org; one per user; issues the org's seller signer; no wallet needed: region IN takes rupees by default, GLOBAL takes USDC, and the owner's primary wallet, if any, becomes the USDC payee)
 GET  /api/app/signer           -> { address, scope: "terms+delivery", createdAt, revokedAt? }
 POST /api/app/signer/revoke    -> { revokedAt }  (stops future signing; funded deals keep accepting it, stated in the response)
 POST /api/app/products         ProductCreateBody -> ProductWithPrivate   (first product publishes cost v1 and policy v1 together)
@@ -495,7 +495,7 @@ POST  /api/builder/imports/:id/continue                        -> BuilderImport 
   - `{ businessName?, businessType?, usdRate?, include?: { [productKey]: boolean }, products?/categories?: { [key]: PriceRule }, defaults?: PriceRule & { maxUnitsPerDeal?, approvalThresholdUsd?, termDays? }, floorsSet?, bulkAnswered?, customOrders? }`.
   - `PriceRule = { priceUsd?, floorUsd?, maxDiscountPct?, moq?, bulkMinUnits?, bulkDiscountPct? }`, all decimal strings.
 - Publish refuses until every question is answered and each included product has a list price and a floor; at most 400 products per publish (every product one import can keep).
-- Publish creates the org when needed (`createOrg`, the signed-in wallet as owner and payee) and each product through `createProduct`:
+- Publish creates the org when needed (`createOrg`, the signed-in account as owner; its primary wallet, if it has one, as the USDC payee; no wallet is needed) and each product through `createProduct`:
   - Seller-delivered (no endpoint).
   - Tiers at the list price, plus a bulk tier if one was set.
   - Cost model with `floorUnitPrice`.
@@ -503,3 +503,33 @@ POST  /api/builder/imports/:id/continue                        -> BuilderImport 
   - Public `knowledge` (variants, options, notes, store policies) that the deal agent answers from. A colour the site gives only as a swatch code (`#273a6b`) is stored and shown as the nearest plain colour name (`navy`); products imported before this are named when read.
 
 `CostUpdateBody` (`PATCH /api/app/products/:id/cost`) also takes `floorUnitPrice` (micro-USDC string, or `null` to remove it) and `floorUnitPriceInr` (rupees per unit, e.g. `"850"`, checked at the seller's current rate; `null` removes it; needs a rate the seller chose). The engine's `FLOOR_PRICE` rule refuses any candidate whose prepaid total is below `units × floorUnitPrice` and gives buyers the shared price reason.
+
+## Signing in without a wallet, and paying the seller directly (2026-12)
+
+Sign-in: `POST /api/auth/privy/session { accessToken, identityToken? }` turns a Privy access token into a Proteus AI session (`{ token, userId, email }`, plus the `proteus_auth` cookie). The identity token, when sent, gives the verified email; accounts are never merged by email. `AUTH_PROVIDER` defaults to `privy`.
+
+How a seller gets paid (`orgs.payments`): `{ region: "IN"|"GLOBAL", inr: { enabled, upiVpa?, upiName?, advancePct? }, usdc: { enabled }, international: { enabled, provider?, url?, instructions? } }`. A seller from before this existed reads as USDC only. Proteus never receives the money for rupee or international payments.
+
+```
+GET    /api/app/payments/settings                 -> { payments, configured, accepted, gateways[], payee, escrow, network, gatewayMode }
+PUT    /api/app/payments/settings                 { region?, inr?, usdc?, international? } -> settings   (owner; 409 { details: { code: "wallet_required" } } turning USDC on with no wallet)
+PUT    /api/app/payments/gateways/:provider       { keyId, secret, webhookSecret? (Razorpay), mode? } -> settings   (razorpay|cashfree; keys checked with the gateway, sealed, never returned; test keys on testnet, live on mainnet)
+DELETE /api/app/payments/gateways/:provider       -> settings
+GET    /api/app/orders?q=                          -> { orders: [SellerOrderRow] }
+GET    /api/app/orders/:id                         -> SellerOrder (buyer details, requests with the buyer's reported reference, audit trail)
+POST   /api/app/orders/:id/requests/:rid/confirm   { via?: upi|bank|cash|card|international|other, note? } -> SellerOrder
+POST   /api/app/orders/:id/requests/:rid/reject    { reason } -> SellerOrder   (a reported payment the seller cannot find)
+POST   /api/app/orders/:id/balance                 -> SellerOrder   (after a paid advance)
+POST   /api/app/orders/:id/cancel                  { reason? } -> SellerOrder   (refused once anything is paid)
+
+Public, no sign-in (ids are unguessable; no buyer contact details are returned):
+POST   /api/quotes/:id/direct-order               { currency: "INR"|"USD", buyer: { name, phone?, email?, company? } } -> BuyerOrder (201; the same order on retry; switching currency allowed until a payment is reported)
+GET    /api/checkout/:publicId                    -> BuyerOrder (requests with a upi:// link, the seller's gateways, the international link, a timeline)
+POST   /api/checkout/:publicId/requests/:rid/reference  { reference } -> BuyerOrder   (the buyer's UTR: marks the request reported, never paid)
+POST   /api/checkout/:publicId/requests/:rid/gateway    { provider, phone? } -> { url }   (a payment link on the seller's own Razorpay or Cashfree account)
+
+Gateway webhooks:
+POST   /api/payments/webhooks/:provider/:token    raw body; Razorpay X-Razorpay-Signature (hex HMAC-SHA256 of the body with the seller's webhook secret), Cashfree x-webhook-signature (base64 HMAC-SHA256 of timestamp + body with the seller's secret key). A paid event for the exact amount marks the request paid, once.
+```
+
+`GET /api/quotes/:id` adds `payments: { methods, region, order, checkoutPath }`; `terms` are only produced when the seller takes USDC. The site's pay pages are `/pay/offer/:quoteId` (choose how to pay) and `/pay/:publicId` (pay an order). Seller API: `POST /v1/seller/products`, `GET /v1/seller/quotes`, `GET /v1/seller/orders(/:id)`, `POST /v1/seller/orders/:id/payments/:requestId/confirm` (scopes `products:write`, `quotes:read`, `orders:read`, `orders:write`); webhook events `order_created`, `payment_reported`, `payment_confirmed`.

@@ -28,6 +28,8 @@ const Approvals = lazy(() => import("../seller/pages/Approvals"));
 const Deals = lazy(() => import("../seller/pages/Deals"));
 const DealDetail = lazy(() => import("../seller/pages/DealDetail"));
 const Finance = lazy(() => import("../seller/pages/Finance"));
+const Orders = lazy(() => import("../seller/pages/Orders"));
+const OrderDetail = lazy(() => import("../seller/pages/OrderDetail"));
 const StartSelling = lazy(() => import("./onboarding/StartSelling"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Developers = lazy(() => import("./pages/Developers"));
@@ -135,6 +137,8 @@ export default function SellRoutes() {
         <Route path="approvals" element={<Page title="Approvals">{guarded(<Approvals />)}</Page>} />
         <Route path="deals" element={<Page title="Deals">{guarded(<Deals />)}</Page>} />
         <Route path="deals/:id" element={<Page title="Deals">{guarded(<DealDetail />)}</Page>} />
+        <Route path="orders" element={<Page title="Orders">{guarded(<Orders />)}</Page>} />
+        <Route path="orders/:id" element={<Page title="Orders">{guarded(<OrderDetail />)}</Page>} />
         <Route path="finance" element={<Page title="Payments">{guarded(<Finance />)}</Page>} />
         <Route path="payments" element={<Page title="Payments">{guarded(<Finance />)}</Page>} />
         <Route path="customers" element={<Page title="Customers">{guarded(<Customers />)}</Page>} />

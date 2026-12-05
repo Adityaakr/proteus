@@ -6,11 +6,12 @@ import { api, isMock } from "../lib/api";
 const PrivyAppProvider = lazy(() => import("./PrivyAppProvider"));
 const CircleAuthProvider = lazy(() => import("./CircleAuthProvider"));
 
-type Pick = { provider: "privy" } | { provider: "circle"; appId: string; chain: string };
+type Pick = { provider: "privy"; appId?: string } | { provider: "circle"; appId: string; chain: string };
 
 /**
- * Layout route for /login, /app/* and the legacy redirects. Asks the API which sign-in it runs (Circle or
- * Privy) so the hosted site needs no build-time switch, then loads only that provider's code.
+ * Layout route for /login, /app/* and the legacy redirects. Asks the API which sign-in it runs (Privy email by
+ * default, or Circle) and which Privy app, so the hosted site needs no build-time switch, then loads only that
+ * provider's code.
  */
 export default function AuthRoot() {
   const [pick, setPick] = useState<Pick | null>(() => (isMock() ? { provider: "privy" } : null));
@@ -22,7 +23,7 @@ export default function AuthRoot() {
       .then((h) => {
         if (!alive) return;
         const a = h.auth;
-        setPick(a?.provider === "circle" && a.circleAppId ? { provider: "circle", appId: a.circleAppId, chain: a.circleChain } : { provider: "privy" });
+        setPick(a?.provider === "circle" && a.circleAppId ? { provider: "circle", appId: a.circleAppId, chain: a.circleChain } : { provider: "privy", appId: a?.privyAppId || undefined });
       })
       .catch(() => alive && setPick({ provider: "privy" }));
     return () => {
@@ -37,7 +38,7 @@ export default function AuthRoot() {
           <Outlet />
         </CircleAuthProvider>
       ) : (
-        <PrivyAppProvider>
+        <PrivyAppProvider appId={pick.appId}>
           <Outlet />
         </PrivyAppProvider>
       )}

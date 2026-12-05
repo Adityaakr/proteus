@@ -137,9 +137,13 @@ What a seller sees: a console to publish a product (unit definition, public tier
 <img width="1301" height="816" alt="Screenshot 2026-10-18 at 9 27 46 AM" src="https://github.com/user-attachments/assets/12afb8c6-e120-4929-97d4-c0847ab0faac" />
 
 
-### Wallets: Circle for people and for agents
+### Getting paid in rupees or USDC, without crypto at sign-up
 
-Every account gets a [Circle Wallet](https://developers.circle.com/wallets/user-controlled). A person signs in with an email code, chooses a PIN, and Circle creates a user-controlled wallet on Arc: the key is split between Circle's MPC and that PIN, so neither Proteus AI nor Circle can sign alone, and every Terms signature, usage acceptance and transaction is approved by the person in Circle's window. People who already have MetaMask or another wallet sign in with it instead and can link both to one account.
+A business signs in with an email code (Privy), with no wallet, PIN or seed phrase, and chooses how it gets paid in Seller settings. Rupees go straight to its own UPI ID (the buyer scans a QR code or taps a UPI app link with the amount and a reference filled in) or through its own Razorpay or Cashfree account (signed webhooks confirm the payment). Overseas buyers pay through the seller's own international account. Proteus never receives or holds that money; the seller confirms UPI payments, with an audit trail. USDC escrow stays available to every seller for buyers anywhere and AI agents: turning it on makes the owner an embedded wallet silently. Sellers can also add products, read quotes and orders, and confirm payments through the seller API.
+
+### Wallets: for people and for agents
+
+An account that takes or pays USDC gets an embedded wallet, made silently when first needed. With `AUTH_PROVIDER=circle` the deployment uses a [Circle Wallet](https://developers.circle.com/wallets/user-controlled) instead: the person signs in with an email code and a PIN, and the key is split between Circle's MPC and that PIN. People who already have MetaMask or another wallet sign in with it and can link both to one account.
 
 Agents use the same rails with a [Circle Agent Wallet](https://developers.circle.com/agent-stack/agent-wallets): the Circle CLI signs the EIP-712 Terms and Acceptance (`circle wallet sign`), funds either by signing a USDC permit (gasless, the relayer submits) or by approving USDC to the escrow (`circle wallet execute`), and pays per call over x402 (`circle services pay`), all inside spending limits the agent's owner sets. The [MCP server](packages/mcp) gives any MCP client the same loop as tools. The API treats an agent wallet exactly like a person's: a signature over the same typed data, a funding transaction from the same address.
 
