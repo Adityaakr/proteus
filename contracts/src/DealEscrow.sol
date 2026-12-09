@@ -135,7 +135,6 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
     error TooEarly();
     error NotArbiter();
     error ExceedsRemaining();
-    error NothingToRefund();
 
     constructor(address usdc, address initialOwner, address initialArbiter) EIP712("ProteusDealEscrow", "1") Ownable(initialOwner) {
         if (usdc == address(0) || initialArbiter == address(0)) revert BadTerms();
@@ -189,6 +188,8 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
     function createAndFundDeal(Terms calldata t, bytes calldata buyerSig, bytes calldata sellerSig) external whenNotPaused nonReentrant {
         if (t.usdc != address(USDC)) revert BadTerms();
         if (t.buyer == address(0) || t.seller == address(0) || t.payee == address(0)) revert BadTerms();
+        // The escrow itself can never be a party. This contract has no sweep, so funds paid to it would be lost.
+        if (t.buyer == address(this) || t.seller == address(this) || t.payee == address(this)) revert BadTerms();
         if (t.prepaid == 0 || t.unitDen == 0 || t.maxUnits == 0 || t.end <= t.start) revert BadTerms();
         if (block.timestamp > t.expiry) revert Expired();
         if (_deals[t.dealId].status != Status.None) revert WrongStatus();
@@ -217,7 +218,12 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
             status: Status.Funded
         });
 
+        // Credit the deposit only if the full amount actually arrived. A fee-on-transfer or rebasing token would
+        // otherwise let the recorded deposit exceed the balance and later settlements would fail (or overpay).
+        uint256 balanceBefore = USDC.balanceOf(address(this));
         USDC.safeTransferFrom(t.buyer, address(this), t.prepaid);
+        if (USDC.balanceOf(address(this)) - balanceBefore != t.prepaid) revert BadTerms();
+
         emit DealFunded(t.dealId, t.buyer, t.seller, t.payee, t.prepaid, digest, t.end, t.grace);
     }
 
@@ -268,6 +274,7 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
 
     /**
      * @notice Refund the unused balance to the buyer after end + grace (or once the seller closed the term).
+     *         If everything was already settled there is nothing to send, but the deal still closes.
      *         Not pausable: a paused platform must still let buyers recover unused funds.
      */
     function refundUnused(uint256 dealId) external nonReentrant {
@@ -275,7 +282,12 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
         if (deal.status != Status.Funded) revert WrongStatus();
         if (block.timestamp < refundableAt(dealId)) revert TooEarly();
         uint256 remaining = deal.deposit - deal.settled - deal.refunded;
-        if (remaining == 0) revert NothingToRefund();
+        if (remaining == 0) {
+            // Fully settled: no transfer, but the deal is over and must not stay Funded forever.
+            deal.status = Status.Closed;
+            emit DealClosed(dealId);
+            return;
+        }
         deal.refunded += remaining;
         deal.status = Status.Closed;
         USDC.safeTransfer(deal.buyer, remaining);
