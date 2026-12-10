@@ -55,6 +55,7 @@ Live on Arc mainnet (https://app.proteus.co.in, chain 5042) and Arc testnet (htt
 - [Security and trust boundaries](https://app.proteus.co.in/docs/security.md): What each part can and cannot do, stated plainly.
 - [Limits and known gaps](https://app.proteus.co.in/docs/limits.md): What is not done yet. We would rather you read it here.
 - [Verify it yourself](https://app.proteus.co.in/docs/verify.md): Contracts, transactions and how to read a deal on chain.
+- [Deal proofs on Walrus](https://app.proteus.co.in/docs/walrus-proofs.md): A public, checkable record of what a seller's agent was allowed to agree to and what it signed, with the private parts left out.
 
 ## About
 

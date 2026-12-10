@@ -215,6 +215,14 @@
         "markdown": "https://app.proteus.co.in/docs/verify.md"
       },
       {
+        "id": "walrus-proofs",
+        "group": "Trust",
+        "title": "Deal proofs on Walrus",
+        "summary": "A public, checkable record of what a seller's agent was allowed to agree to and what it signed, with the private parts left out.",
+        "html": "https://app.proteus.co.in/docs/walrus-proofs",
+        "markdown": "https://app.proteus.co.in/docs/walrus-proofs.md"
+      },
+      {
         "id": "problem",
         "group": "About",
         "title": "The problem",
