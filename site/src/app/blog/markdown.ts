@@ -2,7 +2,7 @@
  * A small Markdown renderer for the blog, shared by the React page and the server-side prerender, so people, search
  * engines and answer engines all read the same HTML. Content is ours (site/src/app/blog/posts.ts); text is still
  * escaped. Supported: ## and ### headings (with ids), paragraphs, - and 1. lists, > callouts, ``` code fences,
- * | tables |, ![alt](src "caption") figures, and inline **bold**, `code` and [links](url).
+ * | tables |, ![alt](src "caption") figures (an .mp4 src becomes a video), and inline **bold**, `code` and [links](url).
  */
 
 export const slugify = (s: string) =>
@@ -59,7 +59,11 @@ export function renderMarkdown(md: string): { html: string; headings: Heading[] 
     const fig = line.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/);
     if (fig) {
       const [, alt, src, cap] = fig;
-      out.push(`<figure><img src="${esc(src!)}" alt="${esc(alt!)}" loading="lazy" decoding="async" />${cap ? `<figcaption>${inline(cap)}</figcaption>` : ""}</figure>`);
+      // An .mp4 is a click-to-play video (never autoplayed) with the same-named .jpg as its poster.
+      const media = src!.endsWith(".mp4")
+        ? `<video controls playsinline preload="none" poster="${esc(src!.replace(/\.mp4$/, ".jpg"))}" aria-label="${esc(alt!)}"><source src="${esc(src!)}" type="video/mp4" /></video>`
+        : `<img src="${esc(src!)}" alt="${esc(alt!)}" loading="lazy" decoding="async" />`;
+      out.push(`<figure>${media}${cap ? `<figcaption>${inline(cap)}</figcaption>` : ""}</figure>`);
       i++;
       continue;
     }

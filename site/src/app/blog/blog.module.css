@@ -92,6 +92,7 @@
 .prose :global(.callout p) { margin: 0; font-size: 16px; line-height: 1.6; }
 .prose :global(figure) { display: flex; flex-direction: column; gap: 10px; margin: 30px 0; }
 .prose :global(figure img) { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--c-card, #fff); box-shadow: 0 0 0 1px var(--c-dark-10), 0 12px 32px rgba(15, 23, 42, 0.06); }
+.prose :global(figure video) { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #0f1218; box-shadow: 0 0 0 1px var(--c-dark-10), 0 12px 32px rgba(15, 23, 42, 0.06); }
 .prose :global(figcaption) { font-size: 13.5px; line-height: 1.5; color: var(--c-dark-60); text-align: center; }
 /* Tables: a quiet card; comparisons highlight our column and mark Yes / No. */
 .prose :global(.table) { margin: 28px 0 32px; overflow-x: auto; border-radius: 14px; background: var(--c-card, #fff); box-shadow: 0 0 0 1px var(--c-dark-10), 0 10px 30px rgba(15, 23, 42, 0.05); }

@@ -17,6 +17,17 @@
 <category>Autonomous agents</category>
 </item>
 <item>
+<title>How we prove what an AI agent agreed to: deal proofs on Walrus, settlement on Arc</title>
+<link>https://app.proteus.co.in/blog/ai-agent-deal-proofs-on-walrus</link>
+<guid isPermaLink="true">https://app.proteus.co.in/blog/ai-agent-deal-proofs-on-walrus</guid>
+<pubDate>Thu, 10 Dec 2026 09:00:00 GMT</pubDate>
+<description>When a seller's AI agent closes a deal on Proteus AI, the USDC goes into escrow on Arc and a public proof goes to Walrus. Anyone can check it; the limits stay private.</description>
+<category>Walrus</category>
+<category>Arc</category>
+<category>AI agents</category>
+<category>Verifiable records</category>
+</item>
+<item>
 <title>How to let an AI negotiate for your business without giving away your margin</title>
 <link>https://app.proteus.co.in/blog/ai-negotiation-without-losing-margin</link>
 <guid isPermaLink="true">https://app.proteus.co.in/blog/ai-negotiation-without-losing-margin</guid>
