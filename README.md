@@ -415,6 +415,26 @@ The deal row keeps the dossier's entry id, revision and blob id; the policy row 
 
 **Testnet only.** Walrus testnet is wiped every few months, which deletes these blobs and their Sui objects. Treat the records as a demonstration of the format; a mainnet deployment would set a longer `WALRUS_EPOCHS` and fund the key with mainnet WAL.
 
+### Where it is live
+
+- **App (Arc testnet + Walrus testnet):** <https://ai.proteus.co.in>. Every deal funded there gets a dossier; every policy save gets a revision.
+- **A live deal to check:** public record <https://ai.proteus.co.in/records/d_i62wtthlg24napjr> (no sign-in). Open *Proof on Walrus*, press **Re-check**.
+  - Dossier blob `xvNftWHLjRNmQDkaP80XRdCX7cOJmiVGoUBxfrNb2qw`: <https://aggregator.walrus-testnet.walrus.space/v1/blobs/xvNftWHLjRNmQDkaP80XRdCX7cOJmiVGoUBxfrNb2qw>
+  - Policy revision blob `V0CJ4pTGNxhGioGL5HI9u-bfCq4cXZpDPuaqEYNpPYE`: <https://aggregator.walrus-testnet.walrus.space/v1/blobs/V0CJ4pTGNxhGioGL5HI9u-bfCq4cXZpDPuaqEYNpPYE>
+  - Escrow funding on Arc: [`0x33974e19…d1a9a2`](https://explorer.testnet.arc.io/tx/0x33974e1912de54baf135fa66d51ac7dcd88cff8548db982080a62258e4d1a9a2)
+  - Morse publications on Sui testnet: [proteus-deals](https://suiscan.xyz/testnet/object/0x1d81e32c64d951446551e9c2b95b140b32e1697888de6a13ec956dae091d9d2e), [proteus-policies](https://suiscan.xyz/testnet/object/0xd8f4786c6ab245341f0038114c44adad4842e8bccf9c2e7baec53475e9c7f352)
+- **A full lifecycle on Walrus (local run, real testnet transactions):** one deal written four times as it moved: funded, settled, final with refund, and a corrected trace. Final blob [`n97i6rhX…eWPU`](https://aggregator.walrus-testnet.walrus.space/v1/blobs/n97i6rhX5xu58IMAdS-1WNJLeA0TSLyhf3Xz-p3eWPU); Arc funding [`0x04fcea7e…`](https://explorer.testnet.arc.io/tx/0x04fcea7e10e6e1a4a6b3ef4ba2f29b2627ca91b0a9148888d1240dabaf5f29b3), settlement [`0x2dee0f01…`](https://explorer.testnet.arc.io/tx/0x2dee0f0145688ab1242bc6460d80ddd85fbdf87f8144313c228854e12e30dd42), refund [`0x77b2b7f9…`](https://explorer.testnet.arc.io/tx/0x77b2b7f94086a98496c4b29f1062e7bf6084f386ddd03a877c54c551cab8fb8c).
+
+### Why this is useful
+
+An agent negotiating for a business is only as trustworthy as the record of what it did. Before this, that record lived in Proteus's own Postgres: a buyer, an auditor or a dispute arbiter had to trust the operator's copy. Now:
+
+- **Anyone can check a deal without trusting Proteus.** The dossier sits on Walrus, addressed by its content. Re-check (or any script) fetches it, recomputes the EIP-712 terms hash and verifies the seller's signature. A changed byte changes the blob id, and a changed term breaks the hash both parties signed.
+- **It proves the agent stayed inside the seller's rules, without revealing them.** Each step of the negotiation is in the trace as allowed or blocked, tied to a policy revision whose salted commitment is the one in the signed terms. Buyers see that a limit held; they never learn the limit.
+- **Money and evidence each go where they fit.** USDC settles on Arc, where it is cheap and final. The evidence, which is kilobytes of JSON per deal and grows with every settlement, goes to Walrus storage instead of contract calldata. The two are linked by tx hash and terms hash.
+- **Policy history can't be quietly rewritten.** Every rule change is a new append-only Morse revision that points at the previous one, so "which rules applied to this deal" has one public answer.
+- **It never gets in the way.** If Walrus is down the deal completes, the panel says *pending*, and the queue catches up.
+
 **Run it.** Set `WALRUS_SUI_PRIVATE_KEY` (a `suiprivkey1...` Ed25519 key) and fund its address with testnet SUI from <https://faucet.sui.io>, then swap some for WAL at <https://stake-wal.wal.app/?network=testnet>. `npx tsx scripts/walrus-status.ts` in `server/` prints the address and balances. The publications are created on first use.
 
 ## Verified on Arc mainnet, real USDC
