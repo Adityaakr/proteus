@@ -109,6 +109,14 @@ serve({ fetch: app.fetch, port: env.PORT, hostname: "::" }, (info) => {
   }
 });
 
+/** Docs pages with their own link-preview card in site/public/og; every other page uses the generic docs card. */
+const DOCS_PAGE_CARDS = new Map<string, { image: string; alt: string }>([
+  ["walrus-proofs", {
+    image: "walrus-proofs.jpg",
+    alt: "Deal proofs on Walrus: signed terms and Arc escrow, checkable by anyone, with a Verify on Walrus card showing a terms hash match. Private limits stay private.",
+  }],
+]);
+
 /**
  * Link previews for /docs pages. Crawlers (X, Telegram, Slack) do not run the SPA, so the shell itself carries
  * the page's title, summary and the docs card image. Titles come from the generated docs/facts.json.
@@ -121,10 +129,12 @@ function docsPreviewShell(shell: string, dist: string) {
   } catch { /* no generated docs: fall back to the default card text */ }
   const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   return (path: string, origin: string) => {
-    const page = pages.get(path.replace(/^\/docs\/?/, "").split("/")[0] ?? "");
+    const pageId = path.replace(/^\/docs\/?/, "").split("/")[0] ?? "";
+    const page = pages.get(pageId);
     const title = page ? `${page.title} · Proteus AI docs` : "Proteus AI docs: the deal network for small businesses and AI agents on Arc";
     const desc = page?.summary || "How a seller's agent negotiates, both sides sign, and USDC settles on Arc for what is delivered. Built for people and AI agents.";
-    const image = `${origin}/og/docs.jpg`;
+    const card = DOCS_PAGE_CARDS.get(pageId) ?? { image: "docs.jpg", alt: "Proteus AI docs: the deal network for small businesses" };
+    const image = `${origin}/og/${card.image}`;
     const meta = [
       `<meta property="og:type" content="article" />`,
       `<meta property="og:site_name" content="Proteus AI" />`,
@@ -134,7 +144,7 @@ function docsPreviewShell(shell: string, dist: string) {
       `<meta property="og:image" content="${image}" />`,
       `<meta property="og:image:width" content="2400" />`,
       `<meta property="og:image:height" content="1260" />`,
-      `<meta property="og:image:alt" content="Proteus AI docs: the deal network for small businesses" />`,
+      `<meta property="og:image:alt" content="${esc(card.alt)}" />`,
       `<meta name="twitter:card" content="summary_large_image" />`,
       `<meta name="twitter:title" content="${esc(title)}" />`,
       `<meta name="twitter:description" content="${esc(desc)}" />`,
