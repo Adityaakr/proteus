@@ -27,6 +27,18 @@ dealRoutes.get("/deals/:id", async (c) => {
   return json(c, await dealView(c.req.param("id"), { apiKeyOnce: key }));
 });
 
+/** Deal proof on Walrus: what is stored where, plus links (public data only, same capability-id gate as the deal). */
+dealRoutes.get("/deals/:id/walrus", async (c) => {
+  const { dealProofView } = await import("../services/walrus-proofs");
+  return json(c, await dealProofView(await loadDeal(c.req.param("id"))));
+});
+
+/** Re-check: fetch the dossier from Walrus, recompute the terms hash, compare with the signed one. */
+dealRoutes.post("/deals/:id/walrus/recheck", async (c) => {
+  const { recheckDeal } = await import("../services/walrus-proofs");
+  return json(c, await recheckDeal(await loadDeal(c.req.param("id"))));
+});
+
 dealRoutes.post("/deals/:id/funding-intent", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { txHash?: string };
   const view = await fundingIntent(c.req.param("id"), body.txHash as Hex | undefined);

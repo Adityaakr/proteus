@@ -53,6 +53,14 @@ const Env = z.object({
   /** Solana RPC behind /api/solana-rpc (bridging from Solana). Defaults to the public endpoint for this network. */
   SOLANA_RPC_URL: z.string().url().optional(),
   OPENROUTER_API_KEY: z.string().optional(),
+  /** Sui Ed25519 key (suiprivkey1...) that pays for Walrus deal proofs via Morse on Walrus testnet. Off when unset. */
+  WALRUS_SUI_PRIVATE_KEY: unsetIfEmpty(z.string().startsWith("suiprivkey1").optional()),
+  /** Storage epochs per proof blob (about a day each on testnet). */
+  WALRUS_EPOCHS: z.coerce.number().int().min(1).max(50).default(5),
+  /** Deals and policy saves older than this when the queue first sees them are not written (each write spends WAL). */
+  WALRUS_BACKFILL_HOURS: z.coerce.number().min(0).default(24),
+  /** Walrus upload relay for proof blobs ("off": write to storage nodes directly). */
+  WALRUS_UPLOAD_RELAY: z.string().default("https://upload-relay.testnet.walrus.space"),
   OPENROUTER_MODEL: z.string().default("anthropic/claude-sonnet-4.5"),
   /** Optional. Lets the website importer render pages that need JavaScript through Firecrawl. Off when unset. */
   FIRECRAWL_API_KEY: unsetIfEmpty(z.string().min(8).optional()),
@@ -128,6 +136,7 @@ export const features = {
   /** "testnet" or "mainnet", from CHAIN_ID. Every label, explorer link and Circle chain code follows it. */
   network: networkOf(env.CHAIN_ID),
   openrouter: Boolean(env.OPENROUTER_API_KEY),
+  walrus: Boolean(env.WALRUS_SUI_PRIVATE_KEY),
   firecrawl: Boolean(env.FIRECRAWL_API_KEY),
   /** Which browser the website importer may use: a cloud one (BROWSER_CDP_URL), one on this server, or none. */
   importerBrowser: env.IMPORTER_BROWSER === "off" ? ("off" as const) : env.BROWSER_CDP_URL ? ("cloud" as const) : env.NODE_ENV === "production" ? ("off" as const) : ("local" as const),

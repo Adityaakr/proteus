@@ -112,6 +112,7 @@ async function reconcileDeals(): Promise<number> {
           .returning({ id: schema.chainEvents.id });
         if (!inserted.length) continue; // already processed
         await applyEvent(deal, ev.eventName, args, ev.transactionHash);
+        void import("../services/walrus-proofs").then((w) => w.kickWalrus()).catch(() => {});
         await notifyEvent(deal, ev.eventName, args, ev.transactionHash, ev.logIndex);
       }
       // Authoritative balances from the contract.

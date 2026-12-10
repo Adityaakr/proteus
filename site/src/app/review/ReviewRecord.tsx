@@ -1,5 +1,6 @@
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { WalrusProof } from "../buyer/WalrusProof";
 import { BadgeCheck, CircleDollarSign, FileText, Handshake, PenLine, RotateCcw, Server, type LucideIcon } from "lucide-react";
 import { explorerTx } from "@proteus/domain";
 import { ReviewShell } from "../layouts/ReviewShell";
@@ -98,6 +99,9 @@ export default function ReviewRecord() {
               </Card>
               <Card title="Commitment" level={2} padding="compact" subtitle="The EIP-712 terms hash both parties signed.">
                 <MonoValue value={q.data.termsHash} short copy label="terms hash" />
+              </Card>
+              <Card title="Proof on Walrus" level={2} padding="compact" subtitle="Policy revision, decision trace and settlement, stored on Walrus testnet. Re-check recomputes the terms hash from the blob.">
+                <WalrusProof publicId={publicId} />
               </Card>
             </div>
           </div>

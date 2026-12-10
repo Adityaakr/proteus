@@ -28,6 +28,8 @@ export async function updatePolicy(lp: LoadedProduct, body: PolicyUpdateBody) {
     allowNonPositiveContribution: prev.allowNonPositiveContribution,
     negotiation: nextNegotiation(prev.negotiation, body.negotiation),
   });
+  // Publish the new version as a revision on Walrus (background; never blocks or fails the save).
+  void import("./walrus-proofs").then((w) => w.kickWalrus()).catch(() => {});
 }
 
 /** Negotiation settings after an update: they carry forward, sent fields replace stored ones, null resets to defaults. */

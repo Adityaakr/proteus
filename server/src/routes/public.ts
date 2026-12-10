@@ -183,6 +183,15 @@ publicRoutes.post("/quotes/:id/accept", async (c) => {
 
 publicRoutes.get("/review", async (c) => json(c, await listRecords()));
 publicRoutes.get("/review/:publicId", async (c) => json(c, await recordView(c.req.param("publicId"))));
+/** Deal proof on Walrus for a public record (by public id; the internal deal id stays a capability). */
+publicRoutes.get("/review/:publicId/walrus", async (c) => {
+  const w = await import("../services/walrus-proofs");
+  return json(c, await w.publicProof(await w.dealOrNotFound(c.req.param("publicId"))));
+});
+publicRoutes.post("/review/:publicId/walrus/recheck", async (c) => {
+  const w = await import("../services/walrus-proofs");
+  return json(c, await w.recheckDeal(await w.dealOrNotFound(c.req.param("publicId"))));
+});
 
 async function sellerIsLive(slug: string): Promise<boolean> {
   const [org] = await db.select({ label: schema.orgs.label }).from(schema.orgs).where(eq(schema.orgs.slug, slug));

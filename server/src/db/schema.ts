@@ -249,6 +249,11 @@ export const policies = pgTable(
     policyCommit: text("policy_commit"),
     /** ProteusPolicyRegistry commitBySig transaction, once this version is on chain for the seller's ERC-8004 agent. */
     commitTx: text("commit_tx"),
+    /** Walrus proof (Morse "proteus-policies"): one entry per product, one revision per version. Null until written. */
+    walrusEntryId: integer("walrus_entry_id"),
+    walrusRevisionId: integer("walrus_revision_id"),
+    walrusBlobId: text("walrus_blob_id"),
+    walrusError: text("walrus_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("policies_product_version").on(t.productId, t.version)],
@@ -401,6 +406,16 @@ export const deals = pgTable(
     acceptedNonce: bigint("accepted_nonce", { mode: "bigint" }).notNull().default(sql`0`),
     sellerClosedAt: timestamp("seller_closed_at", { withTimezone: true }),
     refundTxHash: text("refund_tx_hash"),
+    /**
+     * Walrus deal dossier (Morse "proteus-deals"): entry id, latest revision and its blob, and the last Arc tx the
+     * dossier covers (a newer settlement or refund appends a revision). Null until the first write succeeds.
+     */
+    walrusEntryId: integer("walrus_entry_id"),
+    walrusRevisionId: integer("walrus_revision_id"),
+    walrusBlobId: text("walrus_blob_id"),
+    walrusCoveredTx: text("walrus_covered_tx"),
+    walrusError: text("walrus_error"),
+    walrusUpdatedAt: timestamp("walrus_updated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -906,3 +921,15 @@ export const webhookDeliveries = pgTable(
   },
   (t) => [index("webhook_deliveries_org").on(t.orgId, t.createdAt)],
 );
+
+/** Morse publications this server writes to on Walrus (created once, on first use). */
+export const walrusPublications = pgTable("walrus_publications", {
+  name: text("name").primaryKey(),
+  network: text("network").notNull(),
+  slug: text("slug").notNull(),
+  publicationId: text("publication_id").notNull(),
+  publisherCapId: text("publisher_cap_id").notNull(),
+  ownerCapId: text("owner_cap_id").notNull(),
+  collection: text("collection").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

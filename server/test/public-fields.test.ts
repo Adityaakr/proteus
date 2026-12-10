@@ -245,6 +245,11 @@ describe("responses anyone can request", () => {
     await check("GET", "/deals/:id/usage", { params: { id: "deal_1" } });
     await check("GET", "/review");
     await check("GET", "/review/:publicId", { params: { publicId: "PD-1" } });
+    // Walrus proof: links and hashes only (the deal is unfunded here, so nothing is stored and re-check refuses).
+    await check("GET", "/review/:publicId/walrus", { params: { publicId: "PD-1" } });
+    await check("POST", "/review/:publicId/walrus/recheck", { params: { publicId: "PD-1" }, status: 409 });
+    await check("GET", "/deals/:id/walrus", { params: { id: "deal_1" } });
+    await check("POST", "/deals/:id/walrus/recheck", { params: { id: "deal_1" }, status: 409 });
 
     // Paying the seller directly (rupees by UPI): the pay page, a reported reference and a gateway the seller lacks.
     Object.assign(store.rows.get(schema.orgs)![0]!, { payments: { region: "IN", inr: { enabled: true, upiVpa: "acme@okhdfcbank", upiName: "Acme", advancePct: 100 }, usdc: { enabled: true }, international: { enabled: false } } });

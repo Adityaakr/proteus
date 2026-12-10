@@ -91,6 +91,7 @@ app.onError((err, c) => {
 serve({ fetch: app.fetch, port: env.PORT, hostname: "::" }, (info) => {
   console.log(`Proteus AI api on http://localhost:${info.port} | agent=${agentAdapterName()} relayer=${relayerKind()} escrow=${env.ESCROW_ADDRESS ?? "unset"}`);
   startReconciler();
+  void import("./services/walrus-proofs").then((w) => w.startWalrusProofs()).catch((e) => console.error("[walrus]", (e as Error).message));
   setInterval(() => import("./services/x402").then((m) => m.checkPendingPayments()).catch(() => {}), 15_000);
   // Rating integrity: check new ratings and any stored before the checks existed (each scan can take minutes on the public RPC).
   const ratingSweep = () => import("./services/ratings").then((m) => m.sweepPendingRatings()).catch((e) => console.error("[ratings]", (e as Error).message));

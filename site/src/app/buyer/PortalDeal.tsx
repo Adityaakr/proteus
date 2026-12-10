@@ -14,6 +14,7 @@ import { VoiceTalk } from "./VoiceTalk";
 import { OrderTracker } from "./OrderTracker";
 import { CustomerDesk } from "./CustomerDesk";
 import { NotifySettings } from "./NotifySettings";
+import { WalrusProof } from "./WalrusProof";
 
 /** Proteus-run scheduling services: they read the buyer's business profile and Google Calendar, and take voice. */
 const SCHEDULING = new Set(["callback-booking", "after-hours-answering", "ai-receptionist"]);
@@ -421,6 +422,8 @@ function PortalView({ deal, stage, onSettled }: { deal: Deal; stage: 2 | 3; onSe
             ))}
           </div>
         </div>
+
+        <WalrusProof dealId={deal.id} />
 
         <div className={f.railBlock}>
           <span className={f.label}>Refund</span>

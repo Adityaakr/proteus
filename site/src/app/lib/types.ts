@@ -1054,3 +1054,30 @@ export interface SellerOrder {
   createdAt: IsoTime;
   updatedAt: IsoTime;
 }
+
+/** Deal proof on Walrus testnet (GET /deals/:id/walrus). */
+export interface WalrusProof {
+  enabled: boolean;
+  network: string;
+  status: "stored" | "pending" | "awaiting_funding";
+  lastError: string | null;
+  dossier: { entryId: number | null; revisionId: number | null; blobId: string; url: string; publicationId: string | null; publicationUrl: string | null; updatedAt: IsoTime | null } | null;
+  policy: { version: number; policyCommit: string | null; entryId: number | null; revisionId: number | null; blobId: string | null; url: string | null } | null;
+  arc: { escrow: string | null; escrowUrl: string | null; fundingTx: string | null; fundingTxUrl: string | null; latestTx: string | null; latestTxUrl: string | null };
+  termsHash: string;
+}
+
+/** POST /deals/:id/walrus/recheck */
+export interface WalrusRecheck {
+  ok: boolean;
+  blobId: string;
+  url: string;
+  checkedAt: IsoTime;
+  blobTermsHash: string;
+  recomputedTermsHash: string;
+  signedTermsHash: string;
+  termsHashMatches: boolean;
+  sellerSignatureValid: boolean;
+  blobSha256: string;
+  bytes: number;
+}

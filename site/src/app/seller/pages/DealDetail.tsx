@@ -15,6 +15,7 @@ import { big, dateTime, pct, unixToDate, units } from "../format";
 import { errorMessage } from "../transport";
 import type { BuyerOrderDetails, DealDetail as Deal } from "../types";
 import s from "../seller.module.css";
+import { WalrusProof } from "../../buyer/WalrusProof";
 
 const shortId = (v: string) => (v.length > 14 ? `${v.slice(0, 6)}…${v.slice(-4)}` : v);
 
@@ -171,6 +172,10 @@ function Body({ d }: { d: Deal }) {
           rowKey={(x) => x.txHash + x.kind}
           empty={<p className="body3">No chain transactions recorded for this deal yet. Funding, settlements and refunds appear here with explorer links once they confirm.</p>}
         />
+      </Card>
+
+      <Card title="Proof on Walrus" subtitle="Public evidence record for this deal: policy revision, terms hash, decision trace, settlement.">
+        <WalrusProof dealId={d.id} />
       </Card>
 
       <Card title="Journal" subtitle="Double-entry lines for this deal.">

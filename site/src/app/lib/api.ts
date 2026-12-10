@@ -248,6 +248,9 @@ export const api = {
 
   /* Deals (buyer) */
   deal: (id: string) => request<T.Deal>("GET", `/deals/${enc(id)}`),
+  /** Deal proof on Walrus testnet, and a re-check that fetches the dossier blob and recomputes the terms hash. */
+  dealWalrus: (id: string) => request<T.WalrusProof>("GET", `/deals/${enc(id)}/walrus`),
+  dealWalrusRecheck: (id: string) => request<T.WalrusRecheck>("POST", `/deals/${enc(id)}/walrus/recheck`),
   fundingIntent: (id: string, body: { txHash?: string } = {}) => request<T.Deal>("POST", `/deals/${enc(id)}/funding-intent`, { body }),
   /** Gasless funding: the permit to sign, then the relayer submits permit + createAndFundDeal in one transaction. */
   dealPermit: (id: string) => request<T.PermitRequest>("GET", `/deals/${enc(id)}/permit`),
@@ -345,6 +348,8 @@ export const api = {
   /* Review */
   reviewList: () => request<T.ReviewListItem[]>("GET", "/review"),
   reviewRecord: (publicId: string) => request<T.ReviewRecord>("GET", `/review/${enc(publicId)}`),
+  reviewWalrus: (publicId: string) => request<T.WalrusProof>("GET", `/review/${enc(publicId)}/walrus`),
+  reviewWalrusRecheck: (publicId: string) => request<T.WalrusRecheck>("POST", `/review/${enc(publicId)}/walrus/recheck`),
 
   /* Seller console */
   app: {

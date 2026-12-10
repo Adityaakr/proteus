@@ -72,17 +72,18 @@ The other sellers on the market are examples, labelled as such.
 6. [Seller identity, policy commitments and ratings on Arc](#seller-identity-policy-commitments-and-ratings-on-arc)
 7. [Deal desk features](#deal-desk-features)
 8. [Verify it yourself on Arc testnet](#verify-it-yourself-on-arc-testnet)
-9. [Verified on Arc mainnet, real USDC](#verified-on-arc-mainnet-real-usdc)
-10. [Every transaction on Arc mainnet](#every-transaction-on-arc-mainnet)
-11. [The negotiation engine and the agent](#the-negotiation-engine-and-the-agent)
-12. [Services, receipts and settlement](#services-receipts-and-settlement)
-13. [For agents: skills and per-service references](#for-agents-skills-and-per-service-references)
-14. [API](#api)
-15. [Run it locally](#run-it-locally)
-16. [Security model](#security-model)
-17. [Honesty labels](#honesty-labels)
-18. [Roadmap to production](#roadmap-to-production)
-19. [Repository layout](#repository-layout)
+9. [Deal proofs on Walrus](#deal-proofs-on-walrus)
+10. [Verified on Arc mainnet, real USDC](#verified-on-arc-mainnet-real-usdc)
+11. [Every transaction on Arc mainnet](#every-transaction-on-arc-mainnet)
+12. [The negotiation engine and the agent](#the-negotiation-engine-and-the-agent)
+13. [Services, receipts and settlement](#services-receipts-and-settlement)
+14. [For agents: skills and per-service references](#for-agents-skills-and-per-service-references)
+15. [API](#api)
+16. [Run it locally](#run-it-locally)
+17. [Security model](#security-model)
+18. [Honesty labels](#honesty-labels)
+19. [Roadmap to production](#roadmap-to-production)
+20. [Repository layout](#repository-layout)
 
 ---
 
@@ -394,6 +395,27 @@ API_URL=http://localhost:8787 ARC_RPC_URL=https://rpc.testnet.arc.io BUYER_PRIVA
 **From the app**: the review-and-fund page links the escrow and USDC to the explorer, links the deal id to the contract's read tab, and recomputes the public terms hash in your browser from the terms shown so you can see it matches what the contract stores.
 
 ![Review and fund](docs/images/review-and-fund.jpg)
+
+## Deal proofs on Walrus
+
+Settlement stays on Arc in USDC. Next to it, every deal leaves a public evidence record on **Walrus testnet**, written through [Morse](https://docs.morsecms.xyz) (`@arcadiasystems/morse-sdk` 0.11) by a server-side Sui key (`WALRUS_SUI_PRIVATE_KEY`). Code: `server/src/services/walrus-proofs.ts`.
+
+**What is stored.** Two Morse publications, each a plain JSON blob per revision:
+
+| Publication | Entry | Revision written when | Contents |
+|---|---|---|---|
+| `proteus-policies` | one per product | the seller saves policy rules | seller and product slug, policy version, the salted `policyCommit` that quotes and signed Terms point at, which rules are in force (floor, min margin, discount cap, approval, prepaid minimum, capacity, quote TTL), the capacity value, the previous revision's blob |
+| `proteus-deals` | one per deal | the deal is signed by both sides and funded on Arc; again on each later settlement or refund | deal id, policy revision (version, entry, blob), final EIP-712 terms, public terms, terms hash, the policy engine's decision trace for each step (rules fired, allowed or blocked), seller signature, a hash of the buyer signature, escrow address, funding tx, metering summary (accepted units and amount, deposit, settled, refunded, settlement txs) and the final tx |
+
+The deal row keeps the dossier's entry id, revision and blob id; the policy row keeps its own. The deal page shows a **Verify on Walrus** panel: the policy revision, the dossier blob (opens the Walrus aggregator), the escrow transaction on the Arc explorer, and **Re-check**, which fetches the blob from Walrus, recomputes the EIP-712 terms hash from the terms inside it, compares it with the hash both parties signed, and verifies the seller signature over it.
+
+**Why it is public, and what is left out.** Walrus blobs are public and not encrypted (Morse does not support Seal for publishing yet), so a record holds only hashes, rule ids and seller-side values. Nothing identifies the buyer: the terms carry `buyer: "redacted"` (Re-check fills the wallet back in on the server from the deal row), and only a SHA-256 of the buyer's signature is stored, since the signature itself would reveal the wallet. No emails, names, API keys, service endpoints or request contents are written. The seller's limit values (floor, margin, discount, approval) also stay private: publishing them would let any buyer agent read a seller's limits before negotiating. The salted `policyCommit` binds them instead, and the seller can reveal a version by publishing its salt.
+
+**Failure never blocks a deal.** Writes run in a background queue (every 30 s, and right after a policy save or chain event). If Walrus or Sui fails, the deal completes as usual, the error is logged on the row, the panel shows *pending*, and the next pass retries.
+
+**Testnet only.** Walrus testnet is wiped every few months, which deletes these blobs and their Sui objects. Treat the records as a demonstration of the format; a mainnet deployment would set a longer `WALRUS_EPOCHS` and fund the key with mainnet WAL.
+
+**Run it.** Set `WALRUS_SUI_PRIVATE_KEY` (a `suiprivkey1...` Ed25519 key) and fund its address with testnet SUI from <https://faucet.sui.io>, then swap some for WAL at <https://stake-wal.wal.app/?network=testnet>. `npx tsx scripts/walrus-status.ts` in `server/` prints the address and balances. The publications are created on first use.
 
 ## Verified on Arc mainnet, real USDC
 
