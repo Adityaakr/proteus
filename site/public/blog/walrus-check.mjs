@@ -2,7 +2,7 @@
 //   npm i viem && node walrus-check.mjs [blobId]
 // Fetches the deal dossier from Walrus, takes the buyer wallet (redacted in the blob) from the DealFunded event of the
 // funding transaction on Arc, recomputes the EIP-712 terms hash and recovers the seller's signature over those terms.
-import { createPublicClient, decodeEventLog, hashTypedData, http, parseAbiItem, recoverTypedDataAddress } from "viem";
+import { createPublicClient, decodeEventLog, hashTypedData, http, isAddressEqual, parseAbiItem, recoverTypedDataAddress } from "viem";
 
 const BLOB = process.argv[2] ?? "xvNftWHLjRNmQDkaP80XRdCX7cOJmiVGoUBxfrNb2qw";
 const AGGREGATOR = "https://aggregator.walrus-testnet.walrus.space";
@@ -27,7 +27,7 @@ console.log({
   dealFundedTermsHash: args.termsHash,
   blobTermsHash: blob.termsHash,
   recomputedTermsHash: hash,
-  hashMatches: hash === blob.termsHash && hash === args.termsHash,
+  hashMatches: hash === blob.termsHash.toLowerCase() && hash === args.termsHash.toLowerCase(),
   sellerSignerRecovered: signer,
-  signatureValid: signer === blob.signatures.sellerSigner,
+  signatureValid: isAddressEqual(signer, blob.signatures.sellerSigner),
 });

@@ -103,8 +103,9 @@ const signer = await recoverTypedDataAddress({
   ...typed, signature: blob.signatures.seller,
 });
 
-hash === blob.termsHash && hash === args.termsHash;  // true
-signer === blob.signatures.sellerSigner;             // true: 0x2CAc…5DDe
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+same(hash, blob.termsHash) && same(hash, args.termsHash);  // true
+isAddressEqual(signer, blob.signatures.sellerSigner);  // true: 0x2CAc…5DDe
 ```
 
 ![Re-check on the record page next to the same check run independently](https://app.proteus.co.in/blog/walrus-recheck.jpg "Left: Re-check on the public record page. Right: the same check run from my laptop against the Walrus aggregator and the Arc testnet RPC, on December 10.")
