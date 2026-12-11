@@ -398,7 +398,7 @@ API_URL=http://localhost:8787 ARC_RPC_URL=https://rpc.testnet.arc.io BUYER_PRIVA
 
 ## Deal proofs on Walrus
 
-Settlement stays on Arc in USDC. Next to it, every deal leaves a public evidence record on **Walrus testnet**, written through [Morse](https://docs.morsecms.xyz) (`@arcadiasystems/morse-sdk` 0.11) by a server-side Sui key (`WALRUS_SUI_PRIVATE_KEY`). Code: `server/src/services/walrus-proofs.ts`.
+Settlement stays on Arc in USDC. Next to it, every deal leaves a public evidence record on **Walrus** (testnet or mainnet, following the deployment; see below), written through [Morse](https://docs.morsecms.xyz) (`@arcadiasystems/morse-sdk` 0.11) by a server-side Sui key (`WALRUS_SUI_PRIVATE_KEY`). Code: `server/src/services/walrus-proofs.ts`.
 
 **What is stored.** Two Morse publications, each a plain JSON blob per revision:
 

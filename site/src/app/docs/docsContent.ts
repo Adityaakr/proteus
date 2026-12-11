@@ -1713,7 +1713,7 @@ const PAGES: DocSection[] = [
       ] },
       { kind: "h3", id: "walrus-limits", text: "Limits" },
       { kind: "list", items: [
-        "Records are on Walrus testnet, through Morse on Sui testnet.",
+        "The Arc testnet service writes records to Walrus testnet, through Morse on Sui testnet. The Arc mainnet service writes to Walrus mainnet once its own Sui key is set and funded.",
         "Only deals funded in USDC escrow on Arc get a dossier.",
         "Proteus writes the records with its own key, so they show what Proteus recorded. The terms hash, the seller signature and the Arc transactions are what you can check independently.",
       ] },
