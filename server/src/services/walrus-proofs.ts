@@ -1,5 +1,6 @@
 /**
- * Deal proofs on Walrus (via Morse, Walrus testnet). Two public Morse publications:
+ * Deal proofs on Walrus (via Morse). The Walrus network follows the deployment (env `walrus`): the Arc testnet service
+ * writes to Walrus testnet, the Arc mainnet service to Walrus mainnet. Two public Morse publications per network:
  *  - "proteus-policies": one entry per product; each policy version is a new revision. It carries the salted policy
  *    commitment (the same one every quote and signed Terms point at), the capacity and which rules are in force. The
  *    floor, margin, discount and approval values stay private: publishing them would let any buyer agent read a
@@ -17,19 +18,19 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from
 import { recoverTypedDataAddress, type Address, type Hex } from "viem";
 import { explorerAddress, explorerTx, hashTerms, TERMS_TYPES, domain as termsDomain } from "@proteus/domain";
 import { db, schema } from "../db";
-import { env, features } from "../env";
+import { env, features, walrus } from "../env";
 import { HttpError } from "../lib/http";
 import { reviveTerms } from "./deals";
+import { dealEscrowAddress } from "../chain/escrows";
+import { blobUrlOn, rowNetwork, suiscanObjectOn, type WalrusNetwork } from "./walrus-network";
 
 type Morse = typeof import("@arcadiasystems/morse-sdk");
 type PolicyRow = typeof schema.policies.$inferSelect;
 type DealRow = typeof schema.deals.$inferSelect;
 
-const NETWORK = "testnet" as const;
+/** The network every new write goes to. Stored rows keep their own (walrusNetwork; null means testnet). */
+const NETWORK: WalrusNetwork = walrus.network;
 const CONTENT_TYPE = "application/json";
-export const WALRUS_AGGREGATOR = "https://aggregator.walrus-testnet.walrus.space";
-export const blobUrl = (blobId: string) => `${WALRUS_AGGREGATOR}/v1/blobs/${blobId}`;
-const suiscanObject = (id: string) => `https://suiscan.xyz/testnet/object/${id}`;
 
 /* ------------------------------------------------------------------ canonical JSON + hashes */
 
@@ -65,9 +66,10 @@ function morse(): Promise<Clients> {
     const client = new SuiGrpcClient({ network: NETWORK, baseUrl: config.rpcUrl });
     const keypair = Ed25519Keypair.fromSecretKey(env.WALRUS_SUI_PRIVATE_KEY!);
     const adapter = m.KeypairAdapter.fromSecretKey(env.WALRUS_SUI_PRIVATE_KEY!, client);
-    // Upload through the Walrus upload relay (one HTTP upload, tip of ~105 MIST): writing slivers to every testnet
-    // storage node directly fails often. WALRUS_UPLOAD_RELAY="off" writes to the nodes instead.
-    const relay = env.WALRUS_UPLOAD_RELAY === "off" ? undefined : { host: env.WALRUS_UPLOAD_RELAY, sendTip: { max: 10_000 } };
+    // Upload through the Walrus upload relay of this network (one HTTP upload; tip 105 MIST on testnet, 40 MIST per KiB
+    // of encoded size on mainnet, about 2.6M MIST per proof): writing slivers to every storage node directly fails
+    // often. WALRUS_UPLOAD_RELAY="off" writes to the nodes instead.
+    const relay = walrus.uploadRelay ? { host: walrus.uploadRelay, sendTip: { max: walrus.maxTipMist } } : undefined;
     const writer = m.DefaultWalrusWriteAdapter.fromConfig({ network: NETWORK, suiClient: client, ...(relay ? { uploadRelay: relay } : {}) } as never, keypair);
     return { m, config, adapter, writer };
   })();
@@ -80,19 +82,29 @@ export async function walrusAddress(): Promise<string | null> {
   return (await morse()).adapter.address;
 }
 
-/** The publication (and its one collection) for a record kind; created on Sui the first time it is needed. */
+/**
+ * Row key of a publication in walrus_publications: the bare name on testnet (rows from before the network switch keep
+ * working), "<name>@<network>" elsewhere. The Morse publication itself is named the same on every network.
+ */
+export const pubKey = (name: string, network: WalrusNetwork) => (network === "testnet" ? name : `${name}@${network}`);
+
+/** The publication (and its one collection) for a record kind on this network; created on Sui the first time it is needed. */
 async function publication(name: "proteus-policies" | "proteus-deals") {
-  const [row] = await db.select().from(schema.walrusPublications).where(eq(schema.walrusPublications.name, name));
-  if (row) return row;
+  const key = pubKey(name, NETWORK);
+  const [row] = await db.select().from(schema.walrusPublications).where(eq(schema.walrusPublications.name, key));
+  if (row) {
+    if (row.network !== NETWORK) throw new Error(`walrus_publications row ${key} is on ${row.network}, not ${NETWORK}`);
+    return row;
+  }
   const { m, config, adapter } = await morse();
   const slug = `${name}-${Date.now().toString(36)}`; // slugs are global on the network
   const created = await m.createPublication(adapter, config, { name, slug });
   const collection = name === "proteus-policies" ? "policies" : "deals";
   await m.createCollection(adapter, config, { publicationId: created.publicationId, publisherCapId: created.publisherCapId, name: collection, storageMode: m.StorageMode.Blob });
-  const values = { name, network: NETWORK, slug, publicationId: created.publicationId, publisherCapId: created.publisherCapId, ownerCapId: created.ownerCapId, collection };
+  const values = { name: key, network: NETWORK, slug, publicationId: created.publicationId, publisherCapId: created.publisherCapId, ownerCapId: created.ownerCapId, collection };
   await db.insert(schema.walrusPublications).values(values).onConflictDoNothing();
-  console.log(`[walrus] created publication ${name} ${created.publicationId}`);
-  const [fresh] = await db.select().from(schema.walrusPublications).where(eq(schema.walrusPublications.name, name));
+  console.log(`[walrus] created publication ${name} on ${NETWORK} ${created.publicationId}`);
+  const [fresh] = await db.select().from(schema.walrusPublications).where(eq(schema.walrusPublications.name, key));
   return fresh!;
 }
 
@@ -102,7 +114,7 @@ async function writeRecord(pubName: "proteus-policies" | "proteus-deals", entryN
   const pub = await publication(pubName);
   const bytes = new TextEncoder().encode(canonicalJson(record));
   // Morse requires deletable blobs (entry::EBlobNotDeletable). The blob id is the content hash either way.
-  const upload = { epochs: env.WALRUS_EPOCHS, deletable: true };
+  const upload = { epochs: walrus.epochs, deletable: true };
   const base = { publicationId: pub.publicationId as never, publisherCapId: pub.publisherCapId as never, collectionName: pub.collection, contentType: CONTENT_TYPE };
   if (entryId === null) {
     const r = await m.addEntryFromBytes(adapter, config, { ...base, walrus: writer, name: entryName, bytes, upload });
@@ -131,7 +143,7 @@ async function syncPolicy(row: PolicyRow) {
   const [cost] = await db.select().from(schema.costModels).where(eq(schema.costModels.productId, row.productId)).orderBy(desc(schema.costModels.version)).limit(1);
   // The product's Walrus entry: the one an earlier version of this product's policy already wrote to.
   const [prev] = await db
-    .select({ entryId: schema.policies.walrusEntryId, version: schema.policies.version, blobId: schema.policies.walrusBlobId })
+    .select({ entryId: schema.policies.walrusEntryId, version: schema.policies.version, blobId: schema.policies.walrusBlobId, network: schema.policies.walrusNetwork })
     .from(schema.policies)
     .where(and(eq(schema.policies.productId, row.productId), isNotNull(schema.policies.walrusEntryId)))
     .orderBy(desc(schema.policies.version))
@@ -154,12 +166,15 @@ async function syncPolicy(row: PolicyRow) {
       { rule: "CAPACITY", active: true, value: row.availableCapacityUnits.toString() },
       { rule: "QUOTE_TTL", active: true, value: `${row.quoteTtlSeconds}s` },
     ],
-    previous: prev && prev.version < row.version ? { version: prev.version, blobId: prev.blobId } : null,
+    previous: prev && prev.version < row.version ? { version: prev.version, blobId: prev.blobId, walrus: rowNetwork(prev.network) } : null,
     savedAt: row.createdAt.toISOString(),
   };
-  const r = await writeRecord("proteus-policies", `policy-${product.slug}`.slice(0, 120), prev?.entryId ?? null, record);
-  await db.update(schema.policies).set({ walrusEntryId: r.entryId, walrusRevisionId: r.revisionId, walrusBlobId: r.blobId, walrusError: null }).where(eq(schema.policies.id, row.id));
-  console.log(`[walrus] policy ${product.slug} v${row.version} → entry ${r.entryId} rev ${r.revisionId} blob ${r.blobId}`);
+  // An entry lives in one network's publication: after a network switch the product starts a new entry there, and
+  // `previous` still names the last blob on the old network.
+  const entryId = prev && rowNetwork(prev.network) === NETWORK ? prev.entryId : null;
+  const r = await writeRecord("proteus-policies", `policy-${product.slug}`.slice(0, 120), entryId, record);
+  await db.update(schema.policies).set({ walrusEntryId: r.entryId, walrusRevisionId: r.revisionId, walrusBlobId: r.blobId, walrusNetwork: NETWORK, walrusError: null }).where(eq(schema.policies.id, row.id));
+  console.log(`[walrus] policy ${product.slug} v${row.version} → ${NETWORK} entry ${r.entryId} rev ${r.revisionId} blob ${r.blobId}`);
 }
 
 /* ------------------------------------------------------------------ deal dossiers */
@@ -227,7 +242,8 @@ async function lastTx(deal: DealRow): Promise<{ kind: string; txHash: string } |
 
 async function syncDeal(deal: DealRow) {
   const policy = await dealPolicy(deal);
-  if (policy && !policy.walrusBlobId) await syncPolicy(policy); // the dossier points at a published policy revision
+  // The dossier points at a policy revision published on the same network.
+  if (policy && (!policy.walrusBlobId || rowNetwork(policy.walrusNetwork) !== NETWORK)) await syncPolicy(policy);
   const pol = policy ? (await db.select().from(schema.policies).where(eq(schema.policies.id, policy.id)))[0] : undefined;
   const [product] = await db.select({ slug: schema.products.slug }).from(schema.products).where(eq(schema.products.id, deal.productId));
   const [org] = await db.select({ slug: schema.orgs.slug }).from(schema.orgs).where(eq(schema.orgs.id, deal.orgId));
@@ -240,7 +256,7 @@ async function syncDeal(deal: DealRow) {
     network: { walrus: NETWORK, arc: features.network, arcChainId: env.CHAIN_ID },
     stage: final ? "final" : latest?.kind === "settle" ? "settled" : "funded",
     deal: { id: deal.publicId, onchainId: deal.dealIdOnchain.toString(), seller: org?.slug ?? null, product: product?.slug ?? null, signedAt: deal.createdAt.toISOString() },
-    policyRevision: pol?.walrusBlobId ? { version: pol.version, policyCommit: pol.policyCommit, entryId: pol.walrusEntryId, revisionId: pol.walrusRevisionId, blobId: pol.walrusBlobId } : null,
+    policyRevision: pol?.walrusBlobId ? { version: pol.version, policyCommit: pol.policyCommit, entryId: pol.walrusEntryId, revisionId: pol.walrusRevisionId, blobId: pol.walrusBlobId, walrus: rowNetwork(pol.walrusNetwork) } : null,
     terms,
     publicTerms: deal.publicTerms,
     termsHash: deal.termsHash,
@@ -252,7 +268,7 @@ async function syncDeal(deal: DealRow) {
       // The buyer's signature would reveal the buyer's wallet, so only its hash is public.
       buyerSignatureSha256: sha256(deal.buyerSignature),
     },
-    escrow: { contract: env.ESCROW_ADDRESS ?? null, fundingTx: deal.fundingTxHash, fundedAt: deal.fundedAt?.toISOString() ?? null },
+    escrow: { contract: dealEscrowAddress(deal), fundingTx: deal.fundingTxHash, fundedAt: deal.fundedAt?.toISOString() ?? null },
     metering: {
       acceptedUnits: deal.acceptedUnits.toString(),
       acceptedAmountMicroUsdc: deal.acceptedAmount.toString(),
@@ -264,14 +280,17 @@ async function syncDeal(deal: DealRow) {
     finalTx: final && latest ? latest : null,
     latestTx: latest,
     previousBlobId: deal.walrusBlobId ?? null,
+    ...(deal.walrusBlobId && rowNetwork(deal.walrusNetwork) !== NETWORK ? { previousWalrus: rowNetwork(deal.walrusNetwork) } : {}),
     writtenAt: new Date().toISOString(),
   };
-  const r = await writeRecord("proteus-deals", `deal-${deal.publicId}`, deal.walrusEntryId ?? null, record);
+  // Same rule as policies: a dossier first written on another network starts a new entry on this one.
+  const entryId = deal.walrusEntryId != null && rowNetwork(deal.walrusNetwork) === NETWORK ? deal.walrusEntryId : null;
+  const r = await writeRecord("proteus-deals", `deal-${deal.publicId}`, entryId, record);
   await db
     .update(schema.deals)
-    .set({ walrusEntryId: r.entryId, walrusRevisionId: r.revisionId, walrusBlobId: r.blobId, walrusCoveredTx: latest?.txHash ?? null, walrusError: null, walrusUpdatedAt: new Date() })
+    .set({ walrusEntryId: r.entryId, walrusRevisionId: r.revisionId, walrusBlobId: r.blobId, walrusNetwork: NETWORK, walrusCoveredTx: latest?.txHash ?? null, walrusError: null, walrusUpdatedAt: new Date() })
     .where(eq(schema.deals.id, deal.id));
-  console.log(`[walrus] deal ${deal.publicId} (${record.stage}) → entry ${r.entryId} rev ${r.revisionId} blob ${r.blobId}`);
+  console.log(`[walrus] deal ${deal.publicId} (${record.stage}) → ${NETWORK} entry ${r.entryId} rev ${r.revisionId} blob ${r.blobId}`);
 }
 
 /* ------------------------------------------------------------------ background queue */
@@ -348,6 +367,8 @@ export async function walrusSweepOnce() {
 
 /* ------------------------------------------------------------------ views + re-check */
 
+const WALRUS_LABEL: Record<WalrusNetwork, string> = { testnet: "Walrus testnet", mainnet: "Walrus mainnet" };
+
 /** A deal by its public record id (404 otherwise). */
 export async function dealOrNotFound(publicId: string): Promise<DealRow> {
   const [deal] = await db.select().from(schema.deals).where(eq(schema.deals.publicId, publicId));
@@ -362,18 +383,22 @@ export async function publicProof(deal: DealRow) {
 
 export async function dealProofView(deal: DealRow) {
   const policy = await dealPolicy(deal);
-  const [pub] = await db.select().from(schema.walrusPublications).where(eq(schema.walrusPublications.name, "proteus-deals"));
-  const escrow = env.ESCROW_ADDRESS ?? null;
+  // A stored dossier is shown on the network it was written to; a pending one on the network it will be written to.
+  const network = deal.walrusBlobId ? rowNetwork(deal.walrusNetwork) : NETWORK;
+  const [pub] = await db.select().from(schema.walrusPublications).where(eq(schema.walrusPublications.name, pubKey("proteus-deals", network)));
+  const escrow = dealEscrowAddress(deal);
+  const policyNetwork = rowNetwork(policy?.walrusNetwork);
   return {
     enabled: features.walrus,
-    network: NETWORK,
+    network,
+    networkLabel: WALRUS_LABEL[network],
     status: deal.walrusBlobId ? "stored" : deal.fundingTxHash ? "pending" : "awaiting_funding",
     lastError: deal.walrusBlobId ? null : deal.walrusError ? "Walrus write failed; retrying in the background." : null,
     dossier: deal.walrusBlobId
-      ? { entryId: deal.walrusEntryId, revisionId: deal.walrusRevisionId, blobId: deal.walrusBlobId, url: blobUrl(deal.walrusBlobId), publicationId: pub?.publicationId ?? null, publicationUrl: pub ? suiscanObject(pub.publicationId) : null, updatedAt: deal.walrusUpdatedAt }
+      ? { network, entryId: deal.walrusEntryId, revisionId: deal.walrusRevisionId, blobId: deal.walrusBlobId, url: blobUrlOn(network, deal.walrusBlobId), publicationId: pub?.publicationId ?? null, publicationUrl: pub ? suiscanObjectOn(network, pub.publicationId) : null, updatedAt: deal.walrusUpdatedAt }
       : null,
     policy: policy
-      ? { version: policy.version, policyCommit: policy.policyCommit, entryId: policy.walrusEntryId, revisionId: policy.walrusRevisionId, blobId: policy.walrusBlobId, url: policy.walrusBlobId ? blobUrl(policy.walrusBlobId) : null }
+      ? { network: policy.walrusBlobId ? policyNetwork : null, version: policy.version, policyCommit: policy.policyCommit, entryId: policy.walrusEntryId, revisionId: policy.walrusRevisionId, blobId: policy.walrusBlobId, url: policy.walrusBlobId ? blobUrlOn(policyNetwork, policy.walrusBlobId) : null }
       : null,
     arc: { escrow, escrowUrl: escrow ? explorerAddress(escrow) : null, fundingTx: deal.fundingTxHash, fundingTxUrl: deal.fundingTxHash ? explorerTx(deal.fundingTxHash) : null, latestTx: deal.walrusCoveredTx, latestTxUrl: deal.walrusCoveredTx ? explorerTx(deal.walrusCoveredTx) : null },
     termsHash: deal.termsHash,
@@ -387,12 +412,13 @@ export async function dealProofView(deal: DealRow) {
  */
 export async function recheckDeal(deal: DealRow) {
   if (!deal.walrusBlobId) throw new HttpError(409, "no Walrus dossier for this deal yet");
-  const res = await fetch(blobUrl(deal.walrusBlobId), { signal: AbortSignal.timeout(20_000) });
+  const url = blobUrlOn(rowNetwork(deal.walrusNetwork), deal.walrusBlobId);
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new HttpError(502, `Walrus aggregator answered ${res.status}`);
   const raw = await res.text();
   const blob = JSON.parse(raw) as { termsHash: string; terms: Record<string, unknown>; signatures: { seller: Hex; sellerSigner: Address }; escrow: { contract: Address | null } };
   const terms = reviveTerms({ ...blob.terms, buyer: deal.buyerAddress });
-  const escrow = (blob.escrow.contract ?? env.ESCROW_ADDRESS) as Address;
+  const escrow = (blob.escrow.contract ?? dealEscrowAddress(deal)) as Address;
   const recomputed = hashTerms(env.CHAIN_ID, escrow, terms);
   const sellerRecovered = await recoverTypedDataAddress({ domain: termsDomain(env.CHAIN_ID, escrow), types: TERMS_TYPES, primaryType: "Terms", message: terms, signature: blob.signatures.seller }).catch(() => null);
   const checks = {
@@ -404,7 +430,7 @@ export async function recheckDeal(deal: DealRow) {
     blobSha256: sha256(raw),
     bytes: raw.length,
   };
-  return { ok: checks.termsHashMatches && checks.sellerSignatureValid, blobId: deal.walrusBlobId, url: blobUrl(deal.walrusBlobId), checkedAt: new Date().toISOString(), ...checks };
+  return { ok: checks.termsHashMatches && checks.sellerSignatureValid, blobId: deal.walrusBlobId, url, checkedAt: new Date().toISOString(), ...checks };
 }
 
 /** For scripts/tests: counts of what is still waiting to be written. */

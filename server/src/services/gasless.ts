@@ -11,7 +11,8 @@
  */
 import { encodeFunctionData, erc20Abi, hexToSignature, parseAbi, size, type Address, type Hex } from "viem";
 import { dealEscrowAbi } from "../chain/abi";
-import { escrowAddress, publicClient, usdcAddress } from "../chain/client";
+import { publicClient, usdcAddress } from "../chain/client";
+import { dealEscrow } from "../chain/escrows";
 import { getRelayer, withRpcRetry, type BatchCall } from "../chain/relayer";
 import { db, schema } from "../db";
 import { env } from "../env";
@@ -50,33 +51,34 @@ async function permitDomain() {
 async function fundable(dealId: string) {
   const deal = await loadDeal(dealId);
   if (deal.status !== "awaiting_funding") throw new HttpError(409, `deal is ${deal.status}`);
-  return { deal, terms: reviveTerms(deal.terms as Record<string, unknown>) };
+  // The permit's spender is the escrow this deal was signed against (an earlier one, for a deal signed before a redeploy).
+  return { deal, terms: reviveTerms(deal.terms as Record<string, unknown>), escrow: dealEscrow(deal) };
 }
 
 /** The permit the buyer signs: spender = escrow, value = exactly the prepaid amount, deadline in 20 minutes. */
 export async function permitRequest(dealId: string) {
-  const { terms } = await fundable(dealId);
+  const { terms, escrow } = await fundable(dealId);
   const nonce = await withRpcRetry(() => publicClient.readContract({ address: usdcAddress, abi: usdcPermitAbi, functionName: "nonces", args: [terms.buyer] }));
   const deadline = BigInt(Math.floor(Date.now() / 1000) + PERMIT_TTL_S);
   return {
     domain: await permitDomain(),
     types: PERMIT_TYPES,
     primaryType: "Permit" as const,
-    message: { owner: terms.buyer, spender: escrowAddress(), value: terms.prepaid.toString(), nonce: nonce.toString(), deadline: deadline.toString() },
+    message: { owner: terms.buyer, spender: escrow, value: terms.prepaid.toString(), nonce: nonce.toString(), deadline: deadline.toString() },
     note: "Signing this lets the escrow pull exactly this USDC amount for this deal. Proteus AI submits the transaction and pays the gas.",
   };
 }
 
 /** Relays permit + createAndFundDeal atomically. The buyer's wallet sends nothing. */
 export async function fundGasless(dealId: string, body: { deadline: string; signature: Hex }) {
-  const { deal, terms } = await fundable(dealId);
+  const { deal, terms, escrow } = await fundable(dealId);
   const deadline = BigInt(body.deadline);
   if (deadline <= BigInt(Math.floor(Date.now() / 1000))) throw new HttpError(400, "the permit has expired; sign a new one");
   const sigLen = size(body.signature);
   const domain = await permitDomain();
   const nonce = await publicClient.readContract({ address: usdcAddress, abi: usdcPermitAbi, functionName: "nonces", args: [terms.buyer] });
   // verifyTypedData on the public client also accepts ERC-1271 smart-account signatures.
-  const ok = await publicClient.verifyTypedData({ address: terms.buyer, domain, types: PERMIT_TYPES, primaryType: "Permit", message: { owner: terms.buyer, spender: escrowAddress(), value: terms.prepaid, nonce, deadline }, signature: body.signature });
+  const ok = await publicClient.verifyTypedData({ address: terms.buyer, domain, types: PERMIT_TYPES, primaryType: "Permit", message: { owner: terms.buyer, spender: escrow, value: terms.prepaid, nonce, deadline }, signature: body.signature });
   if (!ok) throw new HttpError(400, "the permit signature does not match this deal's buyer, escrow and amount");
   const balance = await publicClient.readContract({ address: usdcAddress, abi: erc20Abi, functionName: "balanceOf", args: [terms.buyer] });
   if (balance < terms.prepaid) throw new HttpError(409, "buyer USDC balance is below the prepaid amount", { required: terms.prepaid.toString(), balance: balance.toString() });
@@ -84,13 +86,13 @@ export async function fundGasless(dealId: string, body: { deadline: string; sign
   let permitData: Hex;
   if (sigLen === 65) {
     const { v, r, s } = hexToSignature(body.signature);
-    permitData = encodeFunctionData({ abi: usdcPermitAbi, functionName: "permit", args: [terms.buyer, escrowAddress(), terms.prepaid, deadline, Number(v), r, s] });
+    permitData = encodeFunctionData({ abi: usdcPermitAbi, functionName: "permit", args: [terms.buyer, escrow, terms.prepaid, deadline, Number(v), r, s] });
   } else {
-    permitData = encodeFunctionData({ abi: usdcPermitAbi, functionName: "permit", args: [terms.buyer, escrowAddress(), terms.prepaid, deadline, body.signature] });
+    permitData = encodeFunctionData({ abi: usdcPermitAbi, functionName: "permit", args: [terms.buyer, escrow, terms.prepaid, deadline, body.signature] });
   }
   const calls: BatchCall[] = [
     { target: usdcAddress as Address, allowFailure: true, callData: permitData },
-    { target: escrowAddress(), allowFailure: false, callData: encodeFunctionData({ abi: dealEscrowAbi, functionName: "createAndFundDeal", args: [terms, deal.buyerSignature as Hex, deal.sellerSignature as Hex] as never }) },
+    { target: escrow, allowFailure: false, callData: encodeFunctionData({ abi: dealEscrowAbi, functionName: "createAndFundDeal", args: [terms, deal.buyerSignature as Hex, deal.sellerSignature as Hex] as never }) },
   ];
   const relayer = getRelayer();
   const { txHash } = await relayer.submitBatch(calls).catch((e) => {

@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { parseEventLogs, type Hex } from "viem";
+import { isAddressEqual, parseEventLogs, type Address, type Hex } from "viem";
 import { db, schema } from "../db";
 import { env, features } from "../env";
 import { id } from "../lib/ids";
@@ -8,7 +8,8 @@ import { postJournal } from "../services/journal";
 import { drainOutbox, enqueue, type NotifyEvent } from "../services/notify";
 import { runDueCatalogSyncs } from "../services/catalog-sync";
 import { dealEscrowAbi } from "./abi";
-import { escrowAddress, publicClient } from "./client";
+import { publicClient } from "./client";
+import { backfillDealEscrows, dealEscrowAddress, knownEscrows } from "./escrows";
 import { withRpcRetry } from "./relayer";
 
 /**
@@ -17,6 +18,8 @@ import { withRpcRetry } from "./relayer";
  *  2. For every deal with a known onchain id: read `balances(dealId)` and scan DealEscrow events
  *     since the last reconciled block; record each event once (unique tx+logIndex); post journal
  *     entries for funding, settlement and refund from those events; update deal status.
+ * Each deal is read on its own escrow (chain/escrows): after an escrow redeploy the scan covers every escrow that still
+ * has an open deal, so deals funded on the earlier contract keep settling and refunding there until they close.
  * Idempotent: rerunning never double-posts (event uniqueness) and balances are overwritten from chain.
  */
 let running = false;
@@ -63,7 +66,7 @@ const SCAN_CHUNKS = 5;
 const OVERLAP = 30n;
 let cursor: bigint | null = null;
 
-async function scanEscrow(rows: (typeof schema.deals.$inferSelect)[], latest: bigint) {
+async function scanEscrow(rows: (typeof schema.deals.$inferSelect)[], escrows: Address[], latest: bigint) {
   if (cursor === null) {
     const starts = rows.map((d) => (d.lastReconciledBlock > 0n ? d.lastReconciledBlock : latest - 5000n));
     cursor = starts.reduce((m, x) => (x < m ? x : m), latest);
@@ -80,7 +83,7 @@ async function scanEscrow(rows: (typeof schema.deals.$inferSelect)[], latest: bi
   const out: ReturnType<typeof parseEventLogs<typeof dealEscrowAbi>> = [];
   for (let i = 0; i < SCAN_CHUNKS && from <= latest; i++) {
     const to = from + SCAN_SPAN - 1n < latest ? from + SCAN_SPAN - 1n : latest;
-    const logs = await withRpcRetry(() => publicClient.getLogs({ address: escrowAddress(), fromBlock: from, toBlock: to }));
+    const logs = await withRpcRetry(() => publicClient.getLogs({ address: escrows, fromBlock: from, toBlock: to }));
     out.push(...parseEventLogs({ abi: dealEscrowAbi, logs }));
     cursor = to + 1n;
     from = to + 1n;
@@ -92,19 +95,28 @@ async function reconcileDeals(): Promise<number> {
   const rows = await db.select().from(schema.deals).where(inArray(schema.deals.status, ["awaiting_funding", "funding_pending", "funded", "active", "disputed"]));
   if (!rows.length) return 0;
   const latest = await publicClient.getBlockNumber();
+  const escrowOf = new Map(rows.map((d) => [d.id, dealEscrowAddress(d)]));
+  // Every escrow with an open deal (the current one first). An earlier escrow drops out once its last deal closes.
+  const escrows = knownEscrows().filter((e) => rows.some((d) => { const x = escrowOf.get(d.id); return x && isAddressEqual(x, e); }));
+  for (const d of rows) {
+    const x = escrowOf.get(d.id);
+    if (x && !escrows.some((e) => isAddressEqual(e, x))) escrows.push(x); // recorded on the row but no longer configured
+  }
   let scan: Awaited<ReturnType<typeof scanEscrow>> | null = null;
   try {
-    scan = await scanEscrow(rows, latest);
+    if (escrows.length) scan = await scanEscrow(rows, escrows, latest);
   } catch (e) {
     // Balances and status below still come from the contract; the next tick retries the scan from the same cursor.
     console.warn("[reconciler] log scan", String((e as Error).message).slice(0, 160));
   }
   let n = 0;
   for (const deal of rows) {
+    const escrow = escrowOf.get(deal.id);
+    if (!escrow) continue;
     try {
       for (const ev of scan?.events ?? []) {
         const args = ev.args as Record<string, unknown>;
-        if (String(args.dealId) !== deal.dealIdOnchain.toString()) continue;
+        if (String(args.dealId) !== deal.dealIdOnchain.toString() || !isAddressEqual(ev.address, escrow)) continue;
         const inserted = await db
           .insert(schema.chainEvents)
           .values({ id: id("ev"), dealIdOnchain: deal.dealIdOnchain, name: ev.eventName, txHash: ev.transactionHash, logIndex: ev.logIndex, blockNumber: ev.blockNumber, args: JSON.parse(JSON.stringify(args, (_k, v) => (typeof v === "bigint" ? v.toString() : v))) })
@@ -117,8 +129,8 @@ async function reconcileDeals(): Promise<number> {
       }
       // Authoritative balances from the contract.
       // Read balances at the scanned head so a lagging node cannot report a stale zero after we saw the funding event.
-      const [deposit, settled, refunded] = (await withRpcRetry(() => publicClient.readContract({ address: escrowAddress(), abi: dealEscrowAbi, functionName: "balances", args: [deal.dealIdOnchain], blockNumber: latest }))) as readonly [bigint, bigint, bigint, bigint];
-      const onchain = (await withRpcRetry(() => publicClient.readContract({ address: escrowAddress(), abi: dealEscrowAbi, functionName: "getDeal", args: [deal.dealIdOnchain], blockNumber: latest }))) as { status: number; sellerClosed: boolean };
+      const [deposit, settled, refunded] = (await withRpcRetry(() => publicClient.readContract({ address: escrow, abi: dealEscrowAbi, functionName: "balances", args: [deal.dealIdOnchain], blockNumber: latest }))) as readonly [bigint, bigint, bigint, bigint];
+      const onchain = (await withRpcRetry(() => publicClient.readContract({ address: escrow, abi: dealEscrowAbi, functionName: "getDeal", args: [deal.dealIdOnchain], blockNumber: latest }))) as { status: number; sellerClosed: boolean };
       const statusMap: Record<number, string | undefined> = { 0: undefined, 1: "active", 2: "disputed", 3: "closed" };
       const next = statusMap[onchain.status];
       await db
@@ -207,8 +219,11 @@ export function startReconciler() {
     console.log("[reconciler] disabled: ESCROW_ADDRESS not set");
     return;
   }
+  // Rows from before deals.escrow_address get their escrow first, so every read below goes to the right contract.
+  const ready = backfillDealEscrows().catch((e) => console.warn("[escrows] backfill", String((e as Error).message).slice(0, 200)));
   const tick = () =>
-    reconcileOnce()
+    ready
+      .then(() => reconcileOnce())
       .catch((e) => console.warn("[reconciler]", String((e as Error).message).slice(0, 200)))
       .then(() => drainOutbox())
       .catch((e) => console.warn("[notify]", String((e as Error).message).slice(0, 200)))
@@ -216,5 +231,6 @@ export function startReconciler() {
       .catch((e) => console.warn("[catalog-sync]", String((e as Error).message).slice(0, 200)));
   setTimeout(tick, 2000);
   setInterval(tick, env.RECONCILE_INTERVAL_MS);
-  console.log(`[reconciler] every ${env.RECONCILE_INTERVAL_MS}ms against ${env.ESCROW_ADDRESS}`);
+  const previous = env.ESCROW_PREVIOUS_ADDRESSES ?? [];
+  console.log(`[reconciler] every ${env.RECONCILE_INTERVAL_MS}ms against ${env.ESCROW_ADDRESS}${previous.length ? ` (and earlier escrows with open deals: ${previous.join(", ")})` : ""}`);
 }

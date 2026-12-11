@@ -7,6 +7,8 @@
  * relayer funds escrow -> provision -> 3 service calls (delivered / handoff / not found) -> buyer signs
  * cumulative usage -> relayer settles -> seller closes term -> refund of unused balance -> public record.
  * Prints every transaction hash. Exits non-zero on any mismatch. Nothing here is simulated.
+ * STOP_AFTER_FUNDING=1 stops once the deal is funded and provisioned (it stays open; finish it later with DEAL_ID=<id>,
+ * which is how the escrow migration rehearsal leaves a deal on the old escrow across a redeploy).
  */
 import { createPublicClient, createWalletClient, http, parseAbi, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -59,17 +61,19 @@ const health = await api<{ escrowAddress: Address; chainId: number; relayer: str
 assert(health.escrowAddress, "ESCROW_ADDRESS not configured on the API");
 assert(health.chainId === chainId, `API chainId ${health.chainId} != rpc ${chainId}`);
 log("health", health.relayer, health.agentAdapter, "escrow", health.escrowAddress, "chain", chainId);
-const escrow = health.escrowAddress;
+// New deals are signed against the API's current escrow; a resumed deal keeps the one it was signed against.
+let escrow = health.escrowAddress;
 
 // Resume mode: DEAL_ID=<id> skips negotiation and funding and continues an already funded deal.
 const RESUME = process.env.DEAL_ID;
 let deal: { id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string };
 let prepaid = 0n;
 if (RESUME) {
-  const d = await api<{ id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string; terms: { prepaid: string } }>(`/api/deals/${RESUME}`);
+  const d = await api<{ id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string; terms: { prepaid: string }; escrowAddress: Address }>(`/api/deals/${RESUME}`);
   deal = d;
   prepaid = BigInt(d.terms.prepaid);
-  log("resuming deal", d.id, "status", d.status);
+  escrow = d.escrowAddress;
+  log("resuming deal", d.id, "status", d.status, "on escrow", escrow, escrow.toLowerCase() === health.escrowAddress.toLowerCase() ? "(current)" : "(earlier escrow)");
 } else {
 // 1. Negotiate
 const neg = await api<{ id: string }>("/api/negotiations", { method: "POST", body: JSON.stringify({ sellerSlug: "northwind-support", productSlug: "order-support", buyerAddress: buyer.address }) });
@@ -131,6 +135,10 @@ if (!apiKey) {
 }
 assert(apiKey, "no service key available");
 log("provisioned; deposit on chain", active.balances.deposit);
+if (process.env.STOP_AFTER_FUNDING === "1") {
+  console.log(`\nFUNDED ${deal.id} on escrow ${escrow}; finish it with DEAL_ID=${deal.id}`);
+  process.exit(0);
+}
 
 // 4. Use the service: delivered, handoff, not found, and a retry that must not double charge
 const call = (requestId: string, input: Record<string, string>) => api<{ status: string; billable: boolean; deal: { cumulativeUnits: string; cumulativeCharged: string }; answer: string }>(`/api/services/order-support/execute`, { method: "POST", headers: { authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ requestId, input }) });

@@ -413,7 +413,7 @@ The deal row keeps the dossier's entry id, revision and blob id; the policy row 
 
 **Failure never blocks a deal.** Writes run in a background queue (every 30 s, and right after a policy save or chain event). If Walrus or Sui fails, the deal completes as usual, the error is logged on the row, the panel shows *pending*, and the next pass retries.
 
-**Testnet only.** Walrus testnet is wiped every few months, which deletes these blobs and their Sui objects. Treat the records as a demonstration of the format; a mainnet deployment would set a longer `WALRUS_EPOCHS` and fund the key with mainnet WAL.
+**Testnet today; mainnet is configured.** The Walrus network follows the deployment: the Arc testnet service writes to Walrus testnet, which is wiped every few months and deletes these blobs and their Sui objects, so treat them as a demonstration of the format. The Arc mainnet service writes to Walrus mainnet (26 epochs, about a year) once its own Sui key is set and funded with SUI and WAL. Cost and steps are in [DEPLOYMENT.md](DEPLOYMENT.md#walrus-deal-proofs-on-mainnet); in short, about 0.2 WAL and 0.012 SUI per proof.
 
 ### Where it is live
 

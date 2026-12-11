@@ -31,6 +31,8 @@ export function apiRoutes() {
       explorer: explorerBase(env.CHAIN_ID),
       peer: env.PEER_NETWORK_URL ? { network: features.network === "testnet" ? "mainnet" : "testnet", url: env.PEER_NETWORK_URL } : null,
       escrowAddress: env.ESCROW_ADDRESS ?? null,
+      /** Earlier escrows on this chain: deals signed against them still settle and refund there. */
+      previousEscrowAddresses: env.ESCROW_PREVIOUS_ADDRESSES ?? [],
       usdcAddress: env.USDC_ADDRESS,
       agentAdapter: agentAdapterName(),
       relayer: relayerKind(),

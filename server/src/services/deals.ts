@@ -2,7 +2,8 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { type Address, type Hex } from "viem";
 import { explorerAddress, explorerTx } from "@proteus/domain";
 import { dealEscrowAbi, erc20Abi } from "../chain/abi";
-import { escrowAddress, publicClient, feeParams, usdcAddress } from "../chain/client";
+import { publicClient, feeParams, usdcAddress } from "../chain/client";
+import { dealEscrow, dealEscrowAddress } from "../chain/escrows";
 import { orgWalletClient } from "../chain/signer";
 import { getRelayer, relayerKind } from "../chain/relayer";
 import { db, schema } from "../db";
@@ -52,7 +53,8 @@ export async function dealView(dealId: string, opts: { apiKeyOnce?: string } = {
   const cumulativeCharged = billable.reduce((m, r) => (r.cumulativeCharged > m ? r.cumulativeCharged : m), 0n);
   const terms = reviveTerms(deal.terms as Record<string, unknown>);
   const refundableAt = deal.sellerClosedAt ? deal.sellerClosedAt : new Date(Number(terms.end + terms.grace) * 1000);
-  const escrow = env.ESCROW_ADDRESS;
+  // The escrow this deal was signed against: after a redeploy, earlier deals stay on the earlier contract.
+  const escrow = dealEscrowAddress(deal);
   const fundTx = txs.find((t) => t.kind === "fund");
   return {
     id: deal.id,
@@ -103,6 +105,7 @@ export async function fundingIntent(dealId: string, txHash?: Hex) {
   const deal = await loadDeal(dealId);
   if (!["awaiting_funding", "funding_pending"].includes(deal.status)) throw new HttpError(409, `deal is ${deal.status}`);
   const terms = reviveTerms(deal.terms as Record<string, unknown>);
+  const escrow = dealEscrow(deal);
   if (txHash) {
     // The hash must name a transaction from this deal's buyer to the escrow before it is shown anywhere.
     if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) throw new HttpError(400, "txHash must be a 32-byte hex hash");
@@ -116,19 +119,19 @@ export async function fundingIntent(dealId: string, txHash?: Hex) {
       }
     }
     if (!found) throw new HttpError(400, "that transaction is not on Arc testnet yet; post the hash after the wallet broadcasts it");
-    if (found.to?.toLowerCase() !== escrowAddress().toLowerCase()) throw new HttpError(400, "that transaction is not a call to the escrow contract");
+    if (found.to?.toLowerCase() !== escrow.toLowerCase()) throw new HttpError(400, "that transaction is not a call to this deal's escrow contract");
     if (found.from.toLowerCase() !== terms.buyer.toLowerCase()) throw new HttpError(400, "that transaction was not sent by this deal's buyer");
     await db.insert(schema.chainTxs).values({ id: id("tx"), orgId: deal.orgId, dealId, kind: "fund", txHash, submittedVia: "buyer-wallet" }).onConflictDoNothing();
     await db.update(schema.deals).set({ status: "funding_pending", fundingTxHash: txHash, updatedAt: new Date() }).where(eq(schema.deals.id, dealId));
     return dealView(dealId);
   }
   // Relayer path: requires the buyer's USDC allowance to the escrow.
-  const allowance = (await publicClient.readContract({ address: usdcAddress, abi: erc20Abi, functionName: "allowance", args: [terms.buyer, escrowAddress()] })) as bigint;
+  const allowance = (await publicClient.readContract({ address: usdcAddress, abi: erc20Abi, functionName: "allowance", args: [terms.buyer, escrow] })) as bigint;
   if (allowance < terms.prepaid) throw new HttpError(409, "buyer has not approved enough USDC for the escrow", { required: terms.prepaid.toString(), allowance: allowance.toString() });
   const balance = (await publicClient.readContract({ address: usdcAddress, abi: erc20Abi, functionName: "balanceOf", args: [terms.buyer] })) as bigint;
   if (balance < terms.prepaid) throw new HttpError(409, "buyer USDC balance is below the prepaid amount", { required: terms.prepaid.toString(), balance: balance.toString() });
   const relayer = getRelayer();
-  const { txHash: hash } = await relayer.submit("createAndFundDeal", [terms, deal.buyerSignature as Hex, deal.sellerSignature as Hex]);
+  const { txHash: hash } = await relayer.submit(escrow, "createAndFundDeal", [terms, deal.buyerSignature as Hex, deal.sellerSignature as Hex]);
   await db.insert(schema.chainTxs).values({ id: id("tx"), orgId: deal.orgId, dealId, kind: "fund", txHash: hash, submittedVia: relayer.kind }).onConflictDoNothing();
   await db.update(schema.deals).set({ status: "funding_pending", fundingTxHash: hash, updatedAt: new Date() }).where(eq(schema.deals.id, dealId));
   return dealView(dealId);
@@ -170,11 +173,12 @@ export async function rotateServiceKey(dealId: string, address: Address, ts: num
 export async function requestRefund(dealId: string) {
   const deal = await loadDeal(dealId);
   if (!["funded", "active"].includes(deal.status)) throw new HttpError(409, `deal is ${deal.status}`);
-  const refundableAt = (await publicClient.readContract({ address: escrowAddress(), abi: dealEscrowAbi, functionName: "refundableAt", args: [deal.dealIdOnchain] })) as bigint;
+  const escrow = dealEscrow(deal);
+  const refundableAt = (await publicClient.readContract({ address: escrow, abi: dealEscrowAbi, functionName: "refundableAt", args: [deal.dealIdOnchain] })) as bigint;
   const now = BigInt(Math.floor(Date.now() / 1000));
   if (now < refundableAt) return { status: "too_early" as const, refundableAt: new Date(Number(refundableAt) * 1000) };
   const relayer = getRelayer();
-  const { txHash } = await relayer.submit("refundUnused", [deal.dealIdOnchain]);
+  const { txHash } = await relayer.submit(escrow, "refundUnused", [deal.dealIdOnchain]);
   await db.insert(schema.chainTxs).values({ id: id("tx"), orgId: deal.orgId, dealId, kind: "refund", txHash, submittedVia: relayer.kind }).onConflictDoNothing();
   return { status: "submitted" as const, refundableAt: new Date(Number(refundableAt) * 1000), txHash };
 }
@@ -186,7 +190,7 @@ export async function sellerCloseTerm(orgId: string, dealId: string) {
   if (!["funded", "active"].includes(deal.status)) throw new HttpError(409, `deal is ${deal.status}`);
   const wallet = await orgWalletClient(orgId);
   const fees = await feeParams();
-  const { request } = await publicClient.simulateContract({ address: escrowAddress(), abi: dealEscrowAbi, functionName: "sellerCloseTerm", args: [deal.dealIdOnchain], account: wallet.account, ...fees });
+  const { request } = await publicClient.simulateContract({ address: dealEscrow(deal), abi: dealEscrowAbi, functionName: "sellerCloseTerm", args: [deal.dealIdOnchain], account: wallet.account, ...fees });
   const txHash = await wallet.writeContract(request);
   await db.insert(schema.chainTxs).values({ id: id("tx"), orgId, dealId, kind: "close_term", txHash, submittedVia: "viem" }).onConflictDoNothing();
   await db.update(schema.deals).set({ sellerClosedAt: new Date(), updatedAt: new Date() }).where(eq(schema.deals.id, dealId));

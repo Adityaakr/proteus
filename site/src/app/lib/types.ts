@@ -1055,14 +1055,16 @@ export interface SellerOrder {
   updatedAt: IsoTime;
 }
 
-/** Deal proof on Walrus testnet (GET /deals/:id/walrus). */
+/** Deal proof on Walrus (GET /deals/:id/walrus): testnet for Arc testnet deals, mainnet for Arc mainnet deals. */
 export interface WalrusProof {
   enabled: boolean;
-  network: string;
+  /** Walrus network of the stored dossier, or of the pending write. */
+  network: "testnet" | "mainnet";
+  networkLabel?: string;
   status: "stored" | "pending" | "awaiting_funding";
   lastError: string | null;
-  dossier: { entryId: number | null; revisionId: number | null; blobId: string; url: string; publicationId: string | null; publicationUrl: string | null; updatedAt: IsoTime | null } | null;
-  policy: { version: number; policyCommit: string | null; entryId: number | null; revisionId: number | null; blobId: string | null; url: string | null } | null;
+  dossier: { network?: "testnet" | "mainnet"; entryId: number | null; revisionId: number | null; blobId: string; url: string; publicationId: string | null; publicationUrl: string | null; updatedAt: IsoTime | null } | null;
+  policy: { network?: "testnet" | "mainnet" | null; version: number; policyCommit: string | null; entryId: number | null; revisionId: number | null; blobId: string | null; url: string | null } | null;
   arc: { escrow: string | null; escrowUrl: string | null; fundingTx: string | null; fundingTxUrl: string | null; latestTx: string | null; latestTxUrl: string | null };
   termsHash: string;
 }
