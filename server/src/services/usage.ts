@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { verifyTypedData, type Address, type Hex } from "viem";
 import { ACCEPTANCE_TYPES, DELIVERY_TYPES, domain, receiptsRoot, type Acceptance, type Delivery } from "@proteus/domain";
-import { escrowAddress } from "../chain/client";
+import { dealEscrow, dealEscrowAddress } from "../chain/escrows";
 import { orgSignerAccount } from "../chain/signer";
 import { getRelayer } from "../chain/relayer";
 import { db, schema } from "../db";
@@ -20,8 +20,8 @@ export async function pendingAcceptance(dealId: string) {
   const cumulativeUnits = billable.reduce((m, r) => (r.cumulativeUnits > m ? r.cumulativeUnits : m), 0n);
   const cumulativeAmount = billable.reduce((m, r) => (r.cumulativeCharged > m ? r.cumulativeCharged : m), 0n);
   const root = receiptsRoot(billable.map((r) => r.evidenceDigest as Hex));
-  const pending = cumulativeUnits > deal.acceptedUnits && env.ESCROW_ADDRESS;
-  const acceptance: Acceptance | undefined = pending
+  const escrow = cumulativeUnits > deal.acceptedUnits && env.ESCROW_ADDRESS ? dealEscrowAddress(deal) : null;
+  const acceptance: Acceptance | undefined = escrow
     ? { dealId: deal.dealIdOnchain, termsHash: deal.termsHash as Hex, cumulativeAmount, cumulativeUnits, receiptsRoot: root, nonce: deal.acceptedNonce + 1n, expiry: BigInt(Math.floor(Date.now() / 1000) + 3600) }
     : undefined;
   const acks = await db.select().from(schema.usageAcceptances).where(eq(schema.usageAcceptances.dealId, dealId)).orderBy(desc(schema.usageAcceptances.nonce));
@@ -32,8 +32,8 @@ export async function pendingAcceptance(dealId: string) {
     acceptedUnits: deal.acceptedUnits,
     acceptedAmount: deal.acceptedAmount,
     settledOnchain: deal.settled,
-    pendingAcceptance: acceptance
-      ? bigintsToStrings({ acceptance, typedData: { domain: domain(env.CHAIN_ID, escrowAddress()), types: ACCEPTANCE_TYPES, primaryType: "Acceptance", message: acceptance }, incrementalAmount: cumulativeAmount - deal.acceptedAmount })
+    pendingAcceptance: acceptance && escrow
+      ? bigintsToStrings({ acceptance, typedData: { domain: domain(env.CHAIN_ID, escrow), types: ACCEPTANCE_TYPES, primaryType: "Acceptance", message: acceptance }, incrementalAmount: cumulativeAmount - deal.acceptedAmount })
       : null,
     acknowledgments: acks.map((a) => ({ id: a.id, nonce: a.nonce, cumulativeUnits: a.cumulativeUnits, cumulativeAmount: a.cumulativeAmount, settlementTxHash: a.settlementTxHash, status: a.status, createdAt: a.createdAt })),
   };
@@ -52,7 +52,7 @@ export async function acknowledgeUsage(dealId: string, body: { buyerSignature: H
   if (body.cumulativeUnits.toString() !== expected.cumulativeUnits || body.cumulativeAmount.toString() !== expected.cumulativeAmount || body.receiptsRoot.toLowerCase() !== String(expected.receiptsRoot).toLowerCase() || body.nonce.toString() !== expected.nonce) {
     throw new HttpError(400, "acceptance payload does not match the server's receipts", { expected });
   }
-  const escrow = escrowAddress();
+  const escrow = dealEscrow(deal);
   const acceptance: Acceptance = { dealId: deal.dealIdOnchain, termsHash: deal.termsHash as Hex, cumulativeAmount: body.cumulativeAmount, cumulativeUnits: body.cumulativeUnits, receiptsRoot: body.receiptsRoot, nonce: body.nonce, expiry: body.expiry };
   const ok = await verifyTypedData({ address: deal.buyerAddress as Address, domain: domain(env.CHAIN_ID, escrow), types: ACCEPTANCE_TYPES, primaryType: "Acceptance", message: acceptance, signature: body.buyerSignature });
   if (!ok) throw new HttpError(400, "buyer signature invalid");
@@ -61,7 +61,7 @@ export async function acknowledgeUsage(dealId: string, body: { buyerSignature: H
   const sellerDeliverySignature = await (await orgSignerAccount(deal.orgId)).signTypedData({ domain: domain(env.CHAIN_ID, escrow), types: DELIVERY_TYPES, primaryType: "Delivery", message: delivery });
 
   const relayer = getRelayer();
-  const { txHash } = await relayer.submit("settleAcceptedUsage", [deal.dealIdOnchain, acceptance, body.buyerSignature, delivery, sellerDeliverySignature]);
+  const { txHash } = await relayer.submit(escrow, "settleAcceptedUsage", [deal.dealIdOnchain, acceptance, body.buyerSignature, delivery, sellerDeliverySignature]);
 
   const ackId = id("ack");
   await db.transaction(async (tx) => {

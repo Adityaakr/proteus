@@ -3,7 +3,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { circleBlockchainFor } from "@proteus/domain";
 import { env, features } from "../env";
 import { dealEscrowAbi } from "./abi";
-import { chain, escrowAddress, feeParams, publicClient, usdcAddress } from "./client";
+import { chain, feeParams, publicClient, usdcAddress } from "./client";
+import { isKnownEscrow } from "./escrows";
 
 /**
  * The relayer submits transactions whose authority comes entirely from signatures inside the calldata
@@ -16,8 +17,9 @@ import { chain, escrowAddress, feeParams, publicClient, usdcAddress } from "./cl
 export interface Relayer {
   readonly kind: "circle" | "viem";
   readonly address: Address;
-  submit(fn: "createAndFundDeal" | "settleAcceptedUsage" | "refundUnused", args: readonly unknown[]): Promise<{ txHash: Hex }>;
-  /** Several calls in one transaction through Multicall3 (atomic unless a call allows failure). Targets: USDC and the escrow only. */
+  /** `escrow` is the deal's own DealEscrow (chain/escrows dealEscrow): ESCROW_ADDRESS or one in ESCROW_PREVIOUS_ADDRESSES. */
+  submit(escrow: Address, fn: "createAndFundDeal" | "settleAcceptedUsage" | "refundUnused", args: readonly unknown[]): Promise<{ txHash: Hex }>;
+  /** Several calls in one transaction through Multicall3 (atomic unless a call allows failure). Targets: USDC and the known escrows only. */
   submitBatch(calls: readonly BatchCall[]): Promise<{ txHash: Hex }>;
 }
 
@@ -31,11 +33,16 @@ export interface BatchCall {
 export const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as Address;
 export const multicall3Abi = parseAbi(["struct Call3 { address target; bool allowFailure; bytes callData; }", "struct Result { bool success; bytes returnData; }", "function aggregate3(Call3[] calls) payable returns (Result[] returnData)"]);
 
-/** The relayer only batches calls into the two contracts whose authority is signature-based. */
+/** The relayer only batches calls into contracts whose authority is signature-based: USDC and the known escrows. */
 function batchData(calls: readonly BatchCall[]): Hex {
-  const allowed = new Set([escrowAddress().toLowerCase(), usdcAddress.toLowerCase()]);
-  for (const c of calls) if (!allowed.has(c.target.toLowerCase())) throw new Error(`relayer batch target not allowed: ${c.target}`);
+  for (const c of calls) if (c.target.toLowerCase() !== usdcAddress.toLowerCase() && !isKnownEscrow(c.target)) throw new Error(`relayer batch target not allowed: ${c.target}`);
   return encodeFunctionData({ abi: multicall3Abi, functionName: "aggregate3", args: [calls] });
+}
+
+/** The relayer only calls a known escrow; anything else is a bug upstream, never a reason to send. */
+function knownEscrow(escrow: Address): Address {
+  if (!isKnownEscrow(escrow)) throw new Error(`relayer target is not a known escrow: ${escrow}`);
+  return escrow;
 }
 
 export function relayerKind(): "circle" | "viem" | "none" {
@@ -60,11 +67,12 @@ function viemRelayer(): Relayer {
   return {
     kind: "viem",
     address: account.address,
-    async submit(fn, args) {
+    async submit(escrow, fn, args) {
+      const address = knownEscrow(escrow);
       return withRpcRetry(async () => {
         const fees = await feeParams();
         // Simulate first so a revert surfaces as a typed error instead of a dropped tx.
-        const { request } = await publicClient.simulateContract({ address: escrowAddress(), abi: dealEscrowAbi, functionName: fn, args: args as never, account, ...fees });
+        const { request } = await publicClient.simulateContract({ address, abi: dealEscrowAbi, functionName: fn, args: args as never, account, ...fees });
         const txHash = await wallet.writeContract(request);
         return { txHash };
       });
@@ -115,8 +123,8 @@ function circleRelayer(): Relayer {
   return {
     kind: "circle",
     address: env.CIRCLE_WALLET_ADDRESS as Address,
-    submit(fn, args) {
-      return execute(escrowAddress(), encodeFunctionData({ abi: dealEscrowAbi, functionName: fn, args: args as never }));
+    submit(escrow, fn, args) {
+      return execute(knownEscrow(escrow), encodeFunctionData({ abi: dealEscrowAbi, functionName: fn, args: args as never }));
     },
     submitBatch(calls) {
       return execute(MULTICALL3, batchData(calls));

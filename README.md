@@ -5,14 +5,14 @@
 <p align="center">
   <a href="contracts/src/DealEscrow.sol">DealEscrow.sol</a> ·
   <a href="https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46">Arc testnet</a> ·
-  <a href="https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46">Arc mainnet</a> ·
+  <a href="https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36">Arc mainnet</a> ·
   <a href="https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract">Read the contract</a> ·
   <a href="docs/acceptance-report.md">Acceptance report</a> ·
   <a href="docs/api.md">API</a> ·
   <a href="#verify-it-yourself-on-arc-testnet">Verify it yourself</a>
 </p>
 
-<p align="center"><sub>DealEscrow is deployed at the same address on both networks: <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code></sub></p>
+<p align="center"><sub>DealEscrow on Arc testnet: <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> · on Arc mainnet: <code>0xb82d45fA8b8514152659A0712e9267D7691eff36</code> (the fixed build; deals opened on the earlier mainnet escrow <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> finish there)</sub></p>
 
 <p align="center"><a href="https://www.youtube.com/watch?v=5ydgV2iDsus"><strong>▶ Click here to watch the demo</strong></a></p>
 
@@ -25,7 +25,8 @@
 | Network | Chain id | DealEscrow | Source |
 |---|---|---|---|
 | Arc testnet | 5042002 | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | verified · [read](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract) |
-| Arc mainnet | 5042 | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | verified on Blockscout and [Sourcify](https://sourcify.dev/server/v2/contract/5042/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (exact match) · [read](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract) |
+| Arc mainnet | 5042 | [`0xb82d45fA8b8514152659A0712e9267D7691eff36`](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36) | fixed build, deployed 2026-12-11; source verification pending · [read](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36?tab=read_contract) |
+| Arc mainnet, earlier | 5042 | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | still settles the deals opened on it; verified on Blockscout and [Sourcify](https://sourcify.dev/server/v2/contract/5042/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (exact match) |
 
 | Network | Chain id | ProteusPolicyRegistry | Source |
 |---|---|---|---|
@@ -33,7 +34,7 @@
 | Arc mainnet | 5042 | [`0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B`](https://explorer.arc.io/address/0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B) | verified on [Sourcify](https://sourcify.dev/#/lookup/0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B) (exact match) |
 
 <p align="center">
-  <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> · Arc mainnet (5042) and testnet (5042002) · source verified on Blockscout · solc 0.8.28<br/>
+  <code>0xb82d45fA8b8514152659A0712e9267D7691eff36</code> · Arc mainnet (5042) · <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> · Arc testnet (5042002), and the earlier mainnet escrow · solc 0.8.28<br/>
   USDC escrow · contract unaudited
 </p>
 
@@ -351,7 +352,8 @@ Every hash is a confirmed Arc testnet transaction and links to the explorer. The
 | Contract | |
 |---|---|
 | DealEscrow, Arc testnet (5042002) | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (source verified, [read tab](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract)) |
-| DealEscrow, Arc mainnet (5042) | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (source verified, exact match; [read tab](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract)); deployment [`0xf31053ff…37280`](https://explorer.arc.io/tx/0xf31053ff9ebdf450e739e2a5c5b93316febe7f0af1e0419cfb4f4a7415f37280) |
+| DealEscrow, Arc mainnet (5042) | [`0xb82d45fA8b8514152659A0712e9267D7691eff36`](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36) (fixed build; deployment [`0xcca69367…3ecc9`](https://explorer.arc.io/tx/0xcca69367bf1c71a4520002a7bfc6137c0ac03b1cdfc3dbc05d9d7cf0b7c3ecc9); source verification pending) |
+| DealEscrow, Arc mainnet (5042), earlier | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (source verified, exact match; [read tab](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract)); deployment [`0xf31053ff…37280`](https://explorer.arc.io/tx/0xf31053ff9ebdf450e739e2a5c5b93316febe7f0af1e0419cfb4f4a7415f37280) |
 | Deploy | [`0x406c7f87…cba2a7`](https://explorer.testnet.arc.io/tx/0x406c7f8745d3381e0be492bab698f9bc2a137db96fdab30e69d647dac8cba2a7) |
 | USDC | [`0x3600000000000000000000000000000000000000`](https://explorer.testnet.arc.io/address/0x3600000000000000000000000000000000000000) |
 | Owner and arbiter | [`0x86448dad5B26285379fc7CeE260362A5F4F174D5`](https://explorer.testnet.arc.io/address/0x86448dad5B26285379fc7CeE260362A5F4F174D5) (the deployer) |
@@ -398,7 +400,7 @@ API_URL=http://localhost:8787 ARC_RPC_URL=https://rpc.testnet.arc.io BUYER_PRIVA
 
 ## Deal proofs on Walrus
 
-Settlement stays on Arc in USDC. Next to it, every deal leaves a public evidence record on **Walrus testnet**, written through [Morse](https://docs.morsecms.xyz) (`@arcadiasystems/morse-sdk` 0.11) by a server-side Sui key (`WALRUS_SUI_PRIVATE_KEY`). Code: `server/src/services/walrus-proofs.ts`.
+Settlement stays on Arc in USDC. Next to it, every deal leaves a public evidence record on **Walrus** (testnet or mainnet, following the deployment; see below), written through [Morse](https://docs.morsecms.xyz) (`@arcadiasystems/morse-sdk` 0.11) by a server-side Sui key (`WALRUS_SUI_PRIVATE_KEY`). Code: `server/src/services/walrus-proofs.ts`.
 
 **What is stored.** Two Morse publications, each a plain JSON blob per revision:
 
@@ -413,7 +415,7 @@ The deal row keeps the dossier's entry id, revision and blob id; the policy row 
 
 **Failure never blocks a deal.** Writes run in a background queue (every 30 s, and right after a policy save or chain event). If Walrus or Sui fails, the deal completes as usual, the error is logged on the row, the panel shows *pending*, and the next pass retries.
 
-**Testnet only.** Walrus testnet is wiped every few months, which deletes these blobs and their Sui objects. Treat the records as a demonstration of the format; a mainnet deployment would set a longer `WALRUS_EPOCHS` and fund the key with mainnet WAL.
+**Testnet and mainnet.** The Walrus network follows the deployment. The Arc testnet service writes to Walrus testnet, which is wiped every few months and deletes these blobs and their Sui objects, so treat them as a demonstration of the format. The Arc mainnet service writes to Walrus mainnet, stored for 26 epochs of 14 days (about a year). Its proof wallet was funded on 2026-12-12 (59.9 WAL and 3.65 SUI, enough for about 290 proofs), and mainnet proofs start once the mainnet service runs this release with its key set. Every record, link and label in the app names the Walrus network it is on. Cost and steps are in [DEPLOYMENT.md](DEPLOYMENT.md#walrus-deal-proofs-on-mainnet); in short, about 0.2 WAL and 0.012 SUI per proof.
 
 ### Where it is live
 
@@ -439,7 +441,14 @@ An agent negotiating for a business is only as trustworthy as the record of what
 
 ## Verified on Arc mainnet, real USDC
 
-The product also runs on Arc mainnet at https://proteus-mainnet-production.up.railway.app (open to anyone; sign in with a browser wallet). The same contract is deployed on Arc mainnet (chain 5042) at [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46), deployment [`0xf31053ff…f37280`](https://explorer.arc.io/tx/0xf31053ff9ebdf450e739e2a5c5b93316febe7f0af1e0419cfb4f4a7415f37280), owner and arbiter the deployer. A real interaction ran on 2026-10-17 with our own wallet as the buyer and Lumen Voice's callback booking as the service: a small trial deal, two delivered bookings, settlement and refund.
+The product also runs on Arc mainnet at [app.proteus.co.in](https://app.proteus.co.in) (open to anyone; sign in with your email or a browser wallet). The first DealEscrow on Arc mainnet (chain 5042) is [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46), deployment [`0xf31053ff…f37280`](https://explorer.arc.io/tx/0xf31053ff9ebdf450e739e2a5c5b93316febe7f0af1e0419cfb4f4a7415f37280), owner and arbiter the deployer. A real interaction ran on 2026-10-17 with our own wallet as the buyer and Lumen Voice's callback booking as the service: a small trial deal, two delivered bookings, settlement and refund.
+
+**Escrow upgrade, December 2026.** An Olympix pre-audit scan on 2026-12-09 led to three fixes in `DealEscrow.sol`: the escrow cannot be a party to its own deal, a deposit is credited only if the full amount arrived, and `refundUnused` closes a deal that was fully paid out. A deployed contract cannot change, so the fixed build is a new contract: [`0xb82d45fA8b8514152659A0712e9267D7691eff36`](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36), deployed 2026-12-11 in [`0xcca69367…3ecc9`](https://explorer.arc.io/tx/0xcca69367bf1c71a4520002a7bfc6137c0ac03b1cdfc3dbc05d9d7cf0b7c3ecc9). Its code on chain matches a build of this repository apart from constructor values, and its source verification on the explorer comes next.
+- Every deal is signed with EIP-712 for one contract (`verifyingContract`), so deals opened on `0x5085…` finish there and new deals use `0xb82d…`.
+- Each deal records its escrow. Funding, settlement, refunds, disputes and usage signatures go to that contract, and the reconciler watches every escrow that still has an open deal. `/api/health` lists `escrowAddress` and `previousEscrowAddresses`.
+- If a deal's terms match no configured escrow, the API refuses to act on it instead of guessing.
+- ProteusPolicyRegistry did not change and stays at `0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B`.
+- The runbook is in [DEPLOYMENT.md](DEPLOYMENT.md#escrow-migration-the-fixed-dealescrow-on-arc-mainnet), and the story is on the blog: [Upgrading a live escrow contract without touching anyone's money](https://app.proteus.co.in/blog/mainnet-escrow-upgrade-walrus-proofs).
 
 | Step | Transaction |
 |---|---|

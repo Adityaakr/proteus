@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { ARC_TESTNET_CHAIN_ID, ARC_TESTNET_RPC, ARC_TESTNET_USDC, networkOf, setDefaultChainId } from "@proteus/domain";
+import { resolveWalrusSettings, WALRUS_NETWORKS, type WalrusSettings } from "./services/walrus-network";
 
 // Load server/.env (untracked) when present. Secrets never live in the repo.
 for (const p of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "server/.env")]) {
@@ -31,6 +32,17 @@ const Env = z.object({
   CHAIN_ID: z.coerce.number().default(ARC_TESTNET_CHAIN_ID),
   USDC_ADDRESS: address.default(ARC_TESTNET_USDC),
   ESCROW_ADDRESS: address.optional(),
+  /**
+   * Earlier DealEscrow deployments on this chain, comma-separated. New deals always use ESCROW_ADDRESS; a deal signed
+   * against an earlier escrow keeps funding, settling, refunding and reconciling there (see DEPLOYMENT.md, escrow migration).
+   */
+  ESCROW_PREVIOUS_ADDRESSES: unsetIfEmpty(
+    z
+      .string()
+      .transform((s) => s.split(",").map((a) => a.trim()).filter(Boolean))
+      .pipe(z.array(address))
+      .optional(),
+  ),
 
   /** Delegated seller signer for the sandbox seller (server-held, narrowly scoped: signs Terms and Delivery only). */
   SELLER_SIGNER_PRIVATE_KEY: hex32.optional(),
@@ -53,14 +65,17 @@ const Env = z.object({
   /** Solana RPC behind /api/solana-rpc (bridging from Solana). Defaults to the public endpoint for this network. */
   SOLANA_RPC_URL: z.string().url().optional(),
   OPENROUTER_API_KEY: z.string().optional(),
-  /** Sui Ed25519 key (suiprivkey1...) that pays for Walrus deal proofs via Morse on Walrus testnet. Off when unset. */
+  /**
+   * Sui Ed25519 key (suiprivkey1...) that pays SUI gas and WAL storage for Walrus deal proofs via Morse, on the Walrus
+   * network below. Off when unset. Use a separate key per service: the mainnet one holds real SUI and WAL.
+   */
   WALRUS_SUI_PRIVATE_KEY: unsetIfEmpty(z.string().startsWith("suiprivkey1").optional()),
-  /** Storage epochs per proof blob (about a day each on testnet). */
-  WALRUS_EPOCHS: z.coerce.number().int().min(1).max(50).default(5),
+  /** Storage epochs per proof blob. Unset: 5 on testnet (1-day epochs), 26 on mainnet (14-day epochs, about a year). */
+  WALRUS_EPOCHS: unsetIfEmpty(z.coerce.number().int().min(1).max(53).optional()),
   /** Deals and policy saves older than this when the queue first sees them are not written (each write spends WAL). */
   WALRUS_BACKFILL_HOURS: z.coerce.number().min(0).default(24),
-  /** Walrus upload relay for proof blobs ("off": write to storage nodes directly). */
-  WALRUS_UPLOAD_RELAY: z.string().default("https://upload-relay.testnet.walrus.space"),
+  /** Walrus upload relay for proof blobs. Unset: the relay of the Walrus network above; "off": write to storage nodes directly. */
+  WALRUS_UPLOAD_RELAY: unsetIfEmpty(z.string().optional()),
   OPENROUTER_MODEL: z.string().default("anthropic/claude-sonnet-4.5"),
   /** Optional. Lets the website importer render pages that need JavaScript through Firecrawl. Off when unset. */
   FIRECRAWL_API_KEY: unsetIfEmpty(z.string().min(8).optional()),
@@ -131,6 +146,23 @@ if (!env.KEY_ENCRYPTION_SECRET) {
 }
 
 setDefaultChainId(env.CHAIN_ID);
+
+/**
+ * Walrus settings for deal proofs. A relay that names the other network is a startup error when proofs are on; with
+ * no WALRUS_SUI_PRIVATE_KEY nothing is written, so it only warns.
+ */
+function walrusSettings(): WalrusSettings {
+  const input = { arcNetwork: networkOf(env.CHAIN_ID), WALRUS_UPLOAD_RELAY: env.WALRUS_UPLOAD_RELAY, WALRUS_EPOCHS: env.WALRUS_EPOCHS };
+  try {
+    return resolveWalrusSettings(input);
+  } catch (e) {
+    if (env.WALRUS_SUI_PRIVATE_KEY) throw e;
+    console.warn(`[env] ${(e as Error).message} (ignored: WALRUS_SUI_PRIVATE_KEY is not set)`);
+    const network = input.arcNetwork;
+    return { network, info: WALRUS_NETWORKS[network], uploadRelay: WALRUS_NETWORKS[network].uploadRelay, maxTipMist: WALRUS_NETWORKS[network].maxTipMist, epochs: env.WALRUS_EPOCHS ?? WALRUS_NETWORKS[network].defaultEpochs };
+  }
+}
+export const walrus = walrusSettings();
 
 export const features = {
   /** "testnet" or "mainnet", from CHAIN_ID. Every label, explorer link and Circle chain code follows it. */

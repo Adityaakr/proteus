@@ -84,7 +84,7 @@ export function FundFlow({ quote, deal: initialDeal, onFunded, onCancel }: FundF
 
   const amountMicro = deal?.terms.prepaid ?? quote?.terms?.prepaid ?? quote?.offer.prepaidTotal ?? "0";
   const units = deal?.terms.maxUnits ?? quote?.terms?.maxUnits ?? quote?.offer.units ?? "0";
-  const escrow = (deal?.escrowAddress ?? quote?.escrowAddress) as Address | undefined;
+  const escrow = (deal ? deal.escrowAddress : quote?.escrowAddress) ?? undefined;
 
   const mark = (id: StepId, st: TodoStatus | "failed") => setSteps((p) => ({ ...p, [id]: st }));
   const current = useRef<StepId>("sign");
@@ -138,6 +138,8 @@ export function FundFlow({ quote, deal: initialDeal, onFunded, onCancel }: FundF
           setPhase("running");
           d = await step("fund", () => api.fundingIntent(d!.id, {}));
         } else {
+          const dealEscrow = d.escrowAddress;
+          if (!dealEscrow) throw new Error("This deal's escrow contract is not configured on this service, so it cannot be funded here. Contact Proteus AI support.");
           const c = await getClient();
           const account = c.account!.address;
           if (getAddress(account) !== getAddress(d.buyerAddress)) throw new Error("This deal was signed by a different wallet. Sign in with that account to fund it.");
@@ -149,7 +151,7 @@ export function FundFlow({ quote, deal: initialDeal, onFunded, onCancel }: FundF
           if (gasless) {
             const permit = await step("approve", async () => {
               const req = await api.dealPermit(d!.id);
-              const signature = await signPermit(c, req, { owner: account, spender: d!.escrowAddress, value: amount, usdc: d!.usdcAddress });
+              const signature = await signPermit(c, req, { owner: account, spender: dealEscrow, value: amount, usdc: d!.usdcAddress });
               return { deadline: req.message.deadline, signature };
             });
             setPhase("running");
@@ -157,9 +159,9 @@ export function FundFlow({ quote, deal: initialDeal, onFunded, onCancel }: FundF
             if (d.funding.txHash) setTxs((t) => ({ ...t, fund: d!.funding.txHash }));
           } else {
             await step("approve", async () => {
-              const allowance = await readUsdcAllowance(account, d!.escrowAddress, d!.usdcAddress);
+              const allowance = await readUsdcAllowance(account, dealEscrow, d!.usdcAddress);
               if (allowance >= amount) return;
-              const hash = await approveUsdc(c, d!.escrowAddress, amount, d!.usdcAddress);
+              const hash = await approveUsdc(c, dealEscrow, amount, d!.usdcAddress);
               setTxs((t) => ({ ...t, approve: hash }));
               setPhase("running");
               const r = await waitForReceipt(hash);
@@ -167,7 +169,7 @@ export function FundFlow({ quote, deal: initialDeal, onFunded, onCancel }: FundF
             });
             setPhase("running");
             d = await step("fund", async () => {
-              const hash = await createAndFundDeal(c, d!.escrowAddress, d!.terms, d!.signatures.buyer, d!.signatures.seller);
+              const hash = await createAndFundDeal(c, dealEscrow, d!.terms, d!.signatures.buyer, d!.signatures.seller);
               setTxs((t) => ({ ...t, fund: hash }));
               const intent = api.fundingIntent(d!.id, { txHash: hash }).catch(() => d!);
               const r = await waitForReceipt(hash);

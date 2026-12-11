@@ -253,6 +253,8 @@ export const policies = pgTable(
     walrusEntryId: integer("walrus_entry_id"),
     walrusRevisionId: integer("walrus_revision_id"),
     walrusBlobId: text("walrus_blob_id"),
+    /** Walrus network the blob above is on ("testnet" | "mainnet"); null for rows written before the network switch (testnet). */
+    walrusNetwork: text("walrus_network"),
     walrusError: text("walrus_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -380,6 +382,12 @@ export const deals = pgTable(
     negotiationId: text("negotiation_id").notNull(),
     quoteId: text("quote_id").notNull().references(() => quotes.id),
     dealIdOnchain: bigint("deal_id_onchain", { mode: "bigint" }).notNull().unique(),
+    /**
+     * The DealEscrow the terms were signed against (the EIP-712 verifyingContract). Every later call for this deal goes
+     * there, so deals signed before an escrow redeploy keep settling on the old contract. Null only on rows from before
+     * this column; chain/escrows.ts fills those in at startup by matching termsHash against the known escrows.
+     */
+    escrowAddress: text("escrow_address"),
     buyerAddress: text("buyer_address").notNull(),
     sellerAddress: text("seller_address").notNull(),
     payeeAddress: text("payee_address").notNull(),
@@ -414,6 +422,8 @@ export const deals = pgTable(
     walrusRevisionId: integer("walrus_revision_id"),
     walrusBlobId: text("walrus_blob_id"),
     walrusCoveredTx: text("walrus_covered_tx"),
+    /** Walrus network the dossier is on ("testnet" | "mainnet"); null for rows written before the network switch (testnet). */
+    walrusNetwork: text("walrus_network"),
     walrusError: text("walrus_error"),
     walrusUpdatedAt: timestamp("walrus_updated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -922,7 +932,10 @@ export const webhookDeliveries = pgTable(
   (t) => [index("webhook_deliveries_org").on(t.orgId, t.createdAt)],
 );
 
-/** Morse publications this server writes to on Walrus (created once, on first use). */
+/**
+ * Morse publications this server writes to on Walrus (created once per network, on first use). `name` is the row key:
+ * the publication name on testnet ("proteus-deals"), and "<name>@mainnet" on mainnet (walrus-proofs pubKey).
+ */
 export const walrusPublications = pgTable("walrus_publications", {
   name: text("name").primaryKey(),
   network: text("network").notNull(),

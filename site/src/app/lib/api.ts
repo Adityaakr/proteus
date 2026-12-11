@@ -248,7 +248,7 @@ export const api = {
 
   /* Deals (buyer) */
   deal: (id: string) => request<T.Deal>("GET", `/deals/${enc(id)}`),
-  /** Deal proof on Walrus testnet, and a re-check that fetches the dossier blob and recomputes the terms hash. */
+  /** Deal proof on Walrus (the network follows the deployment), and a re-check that fetches the dossier blob and recomputes the terms hash. */
   dealWalrus: (id: string) => request<T.WalrusProof>("GET", `/deals/${enc(id)}/walrus`),
   dealWalrusRecheck: (id: string) => request<T.WalrusRecheck>("POST", `/deals/${enc(id)}/walrus/recheck`),
   fundingIntent: (id: string, body: { txHash?: string } = {}) => request<T.Deal>("POST", `/deals/${enc(id)}/funding-intent`, { body }),

@@ -29,6 +29,19 @@ API_URL=http://localhost:8788 ARC_RPC_URL=http://127.0.0.1:8545 BUYER_PRIVATE_KE
 ```
 Avoid anvil account 1 as the buyer: it is the blocklisted test address on Arc.
 
+### Rehearsing an escrow migration
+
+The same setup rehearses moving to a redeployed DealEscrow while a deal stays open on the old one (done on 2026-12-12 for the Arc mainnet migration below; logs kept outside the repo):
+
+1. Deploy escrow A as above, start the API with `ESCROW_ADDRESS=<A>`, then fund a deal and leave it open: run `testnet-demo.ts` and stop it (Ctrl-C) once it logs `provisioned; deposit on chain`. Note the deal id it printed.
+2. To exercise the startup backfill as well, clear the column the way a pre-migration row has it: `psql $DATABASE_URL -c 'update deals set escrow_address = null'`. Stop the API.
+3. Deploy again with the same command. `deployments/31337.json` now names B as `dealEscrow` and lists A in `previousDealEscrows`.
+4. Start the API with `ESCROW_ADDRESS=<B> ESCROW_PREVIOUS_ADDRESSES=<A>`. The log shows `[escrows] recorded the escrow on 1 earlier deal(s)`, and the reconciler watches both escrows.
+5. Run `testnet-demo.ts` again without `DEAL_ID`. The new deal is signed, funded, settled and refunded on B.
+6. Finish the old deal with `DEAL_ID=<deal id> npx tsx scripts/testnet-demo.ts`. Its settlement, close and refund go to A, and the reconciler records their events from A.
+7. `npx tsx scripts/escrow-status.ts` (with the same env) prints `earlier escrows drained`.
+8. Afterwards delete `deployments/31337.json` and run `git checkout contracts/deployments/latest.json`.
+
 ## Arc testnet
 
 1. Fund the deployer and relayer addresses printed by `keys:gen` with Arc testnet USDC at https://faucet.circle.com (USDC is native gas on Arc; min base fee 20 gwei).
@@ -49,6 +62,56 @@ Mainnet is chain 5042, RPC https://rpc.mainnet.arc.io, explorer https://explorer
 3. Create a second Railway service from the same repo with its own Postgres and the same variables as the testnet one, changed as follows: `CHAIN_ID=5042`, `ARC_RPC_URL=https://rpc.mainnet.arc.io`, `ESCROW_ADDRESS=<mainnet address>`, `X402_NETWORK=eip155:5042`, `WEB_ORIGIN=<its own URL>`, `PEER_NETWORK_URL=<testnet URL>`. On the testnet service set `PEER_NETWORK_URL=<mainnet URL>`. The header then shows a switch between the two.
 4. Mint invite codes on the mainnet service (its database is separate) and sign in there once with Circle; the Circle chain code becomes `ARC` automatically from `CHAIN_ID`.
 5. Run one small real loop and record the hashes in the README with explorer.arc.io links.
+
+### Escrow migration: the fixed DealEscrow on Arc mainnet
+
+The fixed escrow is deployed on Arc mainnet at `0xb82d45fA8b8514152659A0712e9267D7691eff36` (tx [`0xcca69367…3ecc9`](https://explorer.arc.io/tx/0xcca69367bf1c71a4520002a7bfc6137c0ac03b1cdfc3dbc05d9d7cf0b7c3ecc9), block 35859215, 2026-12-11; owner and arbiter `0x86448dad5b26285379fc7cee260362a5f4f174d5`). Its runtime bytecode matches the current build of `DealEscrow.sol` apart from immutables. `contracts/deployments/5042.json` records it as `dealEscrow`, with the earlier escrow in `previousDealEscrows`.
+
+The earlier mainnet escrow `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46` (deployed 2026-10-17) runs the code from before the Olympix pre-scan fixes of 2026-12-09 (commit a766a57): the escrow cannot be a party, a deposit is credited only if the full amount arrived, and `refundUnused` closes a fully settled deal. Its on-chain bytecode still contains the removed `NothingToRefund` error. A contract cannot be upgraded in place, so new deals move to a fresh deployment while deals signed against the old one finish there. Their EIP-712 signatures name the old contract as `verifyingContract`, so they cannot move.
+
+How the API handles it:
+- `deals.escrow_address` records the escrow every deal was signed against. On startup, rows from before the column get it filled in by matching their `termsHash` against `ESCROW_ADDRESS` and `ESCROW_PREVIOUS_ADDRESSES`. The match is exact because the hash commits to the escrow.
+- New quotes and deals use `ESCROW_ADDRESS`. Funding, settlement, refunds, seller close, disputes, permits and usage signatures for an existing deal go to that deal's escrow. The relayer refuses any escrow that is not configured.
+- The reconciler scans logs of every escrow that still has an open deal. The old one drops out once its last deal closes. On the old code a fully settled deal stays `Funded` with nothing left; `scripts/escrow-status.ts` counts it as finished.
+- `/api/health` lists `previousEscrowAddresses`, and the MCP server accepts a deal's escrow only if it is listed there.
+- The DealEscrow ABI in `server/src/chain/abi.ts` keeps `NothingToRefund` so that reverts from the old escrow still decode.
+
+ProteusPolicyRegistry (`0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B`) stays. Its source has not changed since the commit that deployed it (bb143ff, 2026-10-22), and its runtime bytecode on chain is byte-identical to the current build.
+
+Funding: none left. The deployment used 2,089,906 gas, paid by the deployer `0x86448dad5b26285379fc7cee260362a5f4f174d5`. The relayer needs nothing extra.
+
+Steps, after the PR that adds `escrow_address` is merged and deployed:
+1. Let the mainnet service redeploy with the new code. Leave `ESCROW_ADDRESS` on the old escrow for now. The deploy log should show `[escrows] recorded the escrow on N earlier deal(s)`, and `/api/health` should show `"previousEscrowAddresses":[]`.
+2. Verify the source of the deployed escrow on explorer.arc.io. Do not deploy again:
+   `cd contracts && ESCROW_ADDRESS=0xb82d45fA8b8514152659A0712e9267D7691eff36 pnpm verify:mainnet`
+   (For a future migration, deploy with `USDC_ADDRESS=0x3600000000000000000000000000000000000000 DEPLOYER_PRIVATE_KEY=<deployer key> pnpm deploy:mainnet`. Then run `git checkout deployments/latest.json` to keep the testnet record there, and commit `deployments/5042.json`, which lists the replaced escrow in `previousDealEscrows`.)
+3. On the mainnet Railway service, set both variables in one change so the service restarts once: `ESCROW_ADDRESS=0xb82d45fA8b8514152659A0712e9267D7691eff36` and `ESCROW_PREVIOUS_ADDRESSES=0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`. The log should read `[reconciler] ... against 0xb82d45fA… (and earlier escrows with open deals: 0x5085…)`.
+4. Check: `/api/health` shows both addresses. `cd server && railway run --service <mainnet service> npx tsx scripts/escrow-status.ts` (with `DATABASE_URL` set to the database's public URL if the private one is not reachable from your machine) lists the deals still on the old escrow and the USDC it holds. Run one small real loop (`scripts/mainnet-loop.ts`); its transactions must go to `0xb82d45fA8b8514152659A0712e9267D7691eff36`.
+5. Keep the old address in `ESCROW_PREVIOUS_ADDRESSES` while `escrow-status.ts` reports deals still running there. It is harmless to keep it longer: pages and records of old deals use the address recorded on their rows.
+
+A buyer who opened an offer before step 3 and signs it after gets "buyer signature does not match the quoted terms" and has to reload the offer, which then names the new escrow.
+
+### Walrus deal proofs on mainnet
+
+The Walrus network follows `CHAIN_ID`: the mainnet service writes deal proofs to Walrus mainnet through `https://upload-relay.mainnet.walrus.space`, and links go to `https://aggregator.walrus-mainnet.walrus.space` and `suiscan.xyz/mainnet`. The testnet service stays on Walrus testnet. There is no network override. Until the Walrus mainnet wallet is funded, leave `WALRUS_SUI_PRIVATE_KEY` unset on the mainnet service, which turns proofs off. The other settings are `WALRUS_EPOCHS` (default 26 on mainnet, about a year of 14-day epochs; 5 on testnet) and `WALRUS_UPLOAD_RELAY`. A relay URL that names the other network stops the service at startup. Check for that if the mainnet service was created by copying the testnet variables: leave `WALRUS_UPLOAD_RELAY` unset. Rows written before the switch are marked as testnet and keep their testnet links. A deal or policy first written on testnet starts a new entry in the mainnet publications, and its record names the testnet blob as `previous`.
+
+Cost per proof, from the live Walrus mainnet system object on 2026-12-12 (`npx tsx server/scripts/walrus-cost.ts mainnet`, read-only):
+- Prices: 1000 shards, storage 116,356 FROST per MiB per epoch, write 211,557 FROST per MiB, Sui reference gas price 100 MIST, relay tip 40 MIST per KiB of encoded size.
+- Encoded size: a deal dossier is about 4 KB and a policy revision about 0.8 KB. Both encode to 63 MiB, because the per-shard metadata dominates, so every proof costs the same.
+- WAL: 63 × 116,356 × epochs + 63 × 211,557 FROST, which is 0.204 WAL at 26 epochs (0.050 WAL at 5 epochs).
+- SUI: a new entry takes 2 transactions and a revision 3, each about 1,000 computation units plus 3.0M MIST net storage (measured on 50 Walrus testnet transactions). With the tip that is 0.009 to 0.012 SUI per proof. The wallet also has to cover a register_blob gas budget of about 0.12 SUI before the rebate comes back.
+- A deal is usually written three times (funded, settled, final), plus one policy revision per product version.
+
+| Proofs | WAL (26 epochs) | SUI |
+| --- | --- | --- |
+| first check, ~10 | 2.1 (send 3) | 0.3 (send 0.5) |
+| ~1,000 | 204 (send 210) | 12 (send 12.5) |
+
+Steps:
+1. Make a dedicated Sui Ed25519 key for the mainnet service. Do not reuse the testnet key. For example: `npx tsx -e 'import {Ed25519Keypair} from "@mysten/sui/keypairs/ed25519"; const k=Ed25519Keypair.generate(); console.log(k.toSuiAddress()); console.error(k.getSecretKey())'` in `server/` prints the address on stdout and the secret on stderr.
+2. Send SUI and WAL on Sui mainnet to that address, in the amounts above.
+3. On the mainnet service, set `WALRUS_SUI_PRIVATE_KEY=<suiprivkey1...>`. Leave `WALRUS_UPLOAD_RELAY` unset.
+4. `cd server && railway run --service <mainnet service> npx tsx scripts/walrus-status.ts` should print `network Walrus mainnet` and the balances. The first funded deal creates the two publications (`proteus-policies@mainnet` and `proteus-deals@mainnet` rows in `walrus_publications`), and its Verify panel then reads "stored on Walrus mainnet".
 
 ## Hosting on Railway (site and API in one service)
 
@@ -79,4 +142,4 @@ The repo carries `railway.json` and `railpack.json`. One Railway service pointed
 
 ## Hosting (earlier notes)
 
-Web: any static host (`pnpm --filter proteus-site build` → `site/dist`), with `/api` proxied to the API. API + reconciler: one long-running Node 22 process (Railway, Fly, Render) with Postgres. Keep `server/.env` out of git; use the host's secret manager. Mainnet is off: `CHAIN_ID`, `USDC_ADDRESS` and the faucet references are testnet-only, and there is no mainnet config path.
+Web: any static host (`pnpm --filter proteus-site build` → `site/dist`), with `/api` proxied to the API. API + reconciler: one long-running Node 22 process (Railway, Fly, Render) with Postgres. Keep `server/.env` out of git; use the host's secret manager. For mainnet, follow the Arc mainnet section above.

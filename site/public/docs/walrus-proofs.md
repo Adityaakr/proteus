@@ -6,7 +6,7 @@ _A public, checkable record of what a seller's agent was allowed to agree to and
 
 For sellers, buyers and auditors who want proof of a deal that does not depend on Proteus. You will learn what is published to Walrus, what is kept private, how to check a deal yourself, and what happens when a write fails.
 
-> **Proof without giving away your limits:** Each time a seller saves its rules, and each time a deal is funded in escrow on Arc, Proteus writes a record to [Walrus](https://www.walrus.xyz) testnet through Morse publications on Sui. Anyone can later check what the agent agreed to. The seller's floor, margin and discount values and the buyer's identity are never published.
+> **Proof without giving away your limits:** Each time a seller saves its rules, and each time a deal is funded in escrow on Arc, Proteus writes a record to [Walrus](https://www.walrus.xyz) through Morse publications on Sui: Walrus mainnet for the Arc mainnet app, Walrus testnet for the Arc testnet app. Anyone can later check what the agent agreed to. The seller's floor, margin and discount values and the buyer's identity are never published.
 
 <a id="walrus-why"></a>
 
@@ -25,7 +25,7 @@ For sellers, buyers and auditors who want proof of a deal that does not depend o
 | `proteus-policies` | Product | The seller saves its rules for that product (a new policy version). Each revision points at the one before it. |
 | `proteus-deals` | Deal | The deal is signed by both sides and funded in escrow on Arc, then again when a settlement or a refund lands on Arc. Its stage reads `funded`, `settled` or `final` (refunded or closed). |
 
-_Each revision is a JSON blob on Walrus testnet; the Walrus blob id is derived from its content. Code: [walrus-proofs.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/walrus-proofs.ts)._
+_Each revision is a JSON blob on the Walrus network that matches the app (mainnet or testnet); the Walrus blob id is derived from its content. Code: [walrus-proofs.ts](https://github.com/Adityaakr/proteus/blob/main/server/src/services/walrus-proofs.ts)._
 
 <a id="walrus-published"></a>
 
@@ -67,7 +67,7 @@ Its `termsHash` is `0xdaa921c8…c8d0`, the same hash as in the `DealFunded` eve
 
 ### Limits
 
-- Records are on Walrus testnet, through Morse on Sui testnet.
+- The Walrus network follows the Arc network. The Arc testnet service writes to Walrus testnet, through Morse on Sui testnet; Walrus testnet is wiped every few months. The Arc mainnet service writes to Walrus mainnet, stored for 26 epochs of 14 days (about a year) at about 0.2 WAL per proof. Each record and link names its network.
 - Only deals funded in USDC escrow on Arc get a dossier.
 - Proteus writes the records with its own key, so they show what Proteus recorded. The terms hash, the seller signature and the Arc transactions are what you can check independently.
 

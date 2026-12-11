@@ -3,6 +3,7 @@ import { explorerAddress, explorerTx, formatUsd, pluralUnit } from "@proteus/dom
 import { db, schema } from "../db";
 import { env, features } from "../env";
 import { HttpError } from "../lib/http";
+import { dealEscrowAddress } from "../chain/escrows";
 import { loadProductById } from "./catalog";
 
 /**
@@ -10,6 +11,8 @@ import { loadProductById } from "./catalog";
  * Only example (sandbox) sellers are listed. A live seller's agreed prices are its business, so its records are
  * not enumerable: each one stays reachable by its unguessable link, which the seller or buyer chooses to share.
  */
+const escrowLink = (a: string | null) => (a ? explorerAddress(a) : null);
+
 export async function listRecords() {
   const rows = await db.select().from(schema.deals).orderBy(desc(schema.deals.createdAt)).limit(200);
   const out = [];
@@ -55,7 +58,7 @@ export async function recordView(publicIdValue: string) {
     publicTerms: d.publicTerms,
     balances: { deposit: d.deposit, settled: d.settled, refunded: d.refunded, remaining: d.deposit - d.settled - d.refunded, source: d.balancesSource },
     timeline,
-    explorer: { escrow: env.ESCROW_ADDRESS ? explorerAddress(env.ESCROW_ADDRESS) : null },
+    explorer: { escrow: escrowLink(dealEscrowAddress(d)) },
     labels: { network: features.network, seller: lp.org.label, data: "redacted public record" },
   };
 }

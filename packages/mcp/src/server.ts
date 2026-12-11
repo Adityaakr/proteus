@@ -23,12 +23,24 @@ const MAX_PREPAID = BigInt(Math.round(Number(process.env.PROTEUS_MAX_PREPAID_USD
 const buyer = process.env.PROTEUS_BUYER_PRIVATE_KEY ? privateKeyToAccount(process.env.PROTEUS_BUYER_PRIVATE_KEY as Hex) : null;
 const usd = (micro: bigint | string) => `$${(Number(micro) / 1e6).toFixed(2)}`;
 
-type Health = { chainId: number; escrowAddress: Address | null; usdcAddress: Address; network: string };
+type Health = { chainId: number; escrowAddress: Address | null; previousEscrowAddresses?: Address[]; usdcAddress: Address; network: string };
 let health: Health | null = null;
 async function net() {
   health ??= (await get<Health>("/api/health")) as Health;
   const chain = chainFor(health.chainId);
   return { ...health, chain, pub: createPublicClient({ chain, transport: http() }) };
+}
+
+/**
+ * The escrow an existing deal lives on. After an escrow redeploy, a deal signed earlier stays on the earlier contract,
+ * so funding and usage signatures name that one; it must still be one the service lists in /api/health.
+ */
+async function dealEscrowOf(deal: { escrowAddress?: string | null }): Promise<Address> {
+  const h = await net();
+  const known = [h.escrowAddress, ...(h.previousEscrowAddresses ?? [])].filter(Boolean) as Address[];
+  const e = (deal.escrowAddress === undefined ? h.escrowAddress : deal.escrowAddress) as Address | null;
+  if (!e || !known.some((k) => k.toLowerCase() === e.toLowerCase())) throw new Error(`Refused: the deal's escrow ${e ?? "(none)"} is not one this service lists.`);
+  return e;
 }
 
 async function get<T>(path: string): Promise<T> {
@@ -192,8 +204,9 @@ tool(
     inputSchema: z.object({ dealId: z.string(), gasless: z.boolean().default(true) }),
   },
   async ({ dealId, gasless }) => {
-    const { chain, pub, escrowAddress, usdcAddress } = await net();
-    const d = await get<{ terms: { prepaid: string; buyer: string }; status: string }>(`/api/deals/${dealId}`);
+    const { chain, pub, usdcAddress } = await net();
+    const d = await get<{ terms: { prepaid: string; buyer: string }; status: string; escrowAddress?: string | null }>(`/api/deals/${dealId}`);
+    const escrowAddress = await dealEscrowOf(d);
     const prepaid = BigInt(d.terms.prepaid);
     if (prepaid > MAX_PREPAID) throw new Error(`Refused: prepaid ${usd(prepaid)} exceeds the mandate ${usd(MAX_PREPAID)}.`);
     let approve: Hex | undefined;
@@ -238,10 +251,11 @@ tool(
   "proteus_settle_usage",
   { description: "Pay the seller for delivered units: checks the pending cumulative usage against the receipts and the unit price, signs the EIP-712 Acceptance, and the relayer settles from escrow. No gas for the buyer.", inputSchema: z.object({ dealId: z.string() }) },
   async ({ dealId }) => {
-    const { chainId, escrowAddress } = await net();
+    const { chainId } = await net();
     const u = await get<{ pendingAcceptance: { acceptance: Record<string, string> } | null; receipts: { billable: boolean }[] }>(`/api/deals/${dealId}/usage`);
     if (!u.pendingAcceptance) return text({ dealId, status: "nothing to settle" });
-    const d = await get<{ terms: { unitNum: string; unitDen: string } }>(`/api/deals/${dealId}`);
+    const d = await get<{ terms: { unitNum: string; unitDen: string }; escrowAddress?: string | null }>(`/api/deals/${dealId}`);
+    const escrowAddress = await dealEscrowOf(d);
     const a = big(u.pendingAcceptance.acceptance) as Record<string, bigint | Hex>;
     const expected = ((a.cumulativeUnits as bigint) * BigInt(d.terms.unitNum) + BigInt(d.terms.unitDen) - 1n) / BigInt(d.terms.unitDen);
     if ((a.cumulativeAmount as bigint) > expected) throw new Error(`Refused: cumulative amount ${a.cumulativeAmount} exceeds units x price (${expected}).`);

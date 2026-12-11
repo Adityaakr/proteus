@@ -7,7 +7,8 @@ import f from "./fund.module.css";
 import d from "./deal.module.css";
 
 /**
- * "Verify on Walrus": the deal's public evidence record (policy revision + deal dossier on Walrus testnet, via Morse)
+ * "Verify on Walrus": the deal's public evidence record (policy revision + deal dossier on Walrus, via Morse; testnet
+ * for Arc testnet deals, mainnet for Arc mainnet deals, as the API reports per record)
  * next to the escrow transaction on Arc. Re-check fetches the blob from a Walrus aggregator and recomputes the hash.
  */
 export function WalrusProof({ dealId, publicId }: { dealId?: string; publicId?: string }) {
@@ -22,6 +23,7 @@ export function WalrusProof({ dealId, publicId }: { dealId?: string; publicId?: 
   const recheck = useMutation({ mutationFn: () => (dealId ? api.dealWalrusRecheck(dealId) : api.reviewWalrusRecheck(key)) });
   const p = proof.data;
   if (!p || !p.enabled) return null;
+  const network = p.networkLabel ?? (p.network === "mainnet" ? "Walrus mainnet" : "Walrus testnet");
 
   return (
     <div className={f.railBlock} aria-labelledby="h-walrus">
@@ -29,16 +31,16 @@ export function WalrusProof({ dealId, publicId }: { dealId?: string; publicId?: 
       {p.status !== "stored" ? (
         <p className={f.railText}>
           <strong>Pending.</strong>{" "}
-          {p.status === "awaiting_funding" ? "The proof is written to Walrus once the escrow is funded on Arc." : "Writing the deal dossier to Walrus testnet. This page updates by itself."}
+          {p.status === "awaiting_funding" ? "The proof is written to Walrus once the escrow is funded on Arc." : `Writing the deal dossier to ${network}. This page updates by itself.`}
           {p.lastError ? ` ${p.lastError}` : ""}
         </p>
       ) : (
-        <p className={f.fine}>A public record of this deal's policy, terms hash, decision trace and settlement, stored on Walrus testnet. It holds no buyer identity.</p>
+        <p className={f.fine}>A public record of this deal's policy, terms hash, decision trace and settlement, stored on {network}. It holds no buyer identity.</p>
       )}
       <dl className={f.summary}>
         {p.policy && (
           <div>
-            <dt>Policy revision</dt>
+            <dt>Policy revision{p.policy.network && p.policy.network !== p.network ? ` (Walrus ${p.policy.network})` : ""}</dt>
             <dd>{p.policy.url ? <MonoValue value={p.policy.blobId!} short href={p.policy.url} /> : `v${p.policy.version} (pending)`}</dd>
           </div>
         )}
@@ -66,10 +68,10 @@ export function WalrusProof({ dealId, publicId }: { dealId?: string; publicId?: 
         </div>
       </dl>
       <div className={d.links}>
-        {p.dossier && <ExplorerLink href={p.dossier.url}>Dossier on Walrus</ExplorerLink>}
+        {p.dossier && <ExplorerLink href={p.dossier.url}>Dossier on {network}</ExplorerLink>}
         {p.arc.fundingTxUrl && <ExplorerLink href={p.arc.fundingTxUrl}>Escrow tx on Arc</ExplorerLink>}
         {p.arc.latestTxUrl && p.arc.latestTx !== p.arc.fundingTx && <ExplorerLink href={p.arc.latestTxUrl}>Latest tx on Arc</ExplorerLink>}
-        {p.dossier?.publicationUrl && <ExplorerLink href={p.dossier.publicationUrl}>Publication on Sui</ExplorerLink>}
+        {p.dossier?.publicationUrl && <ExplorerLink href={p.dossier.publicationUrl}>Publication on Sui {p.network}</ExplorerLink>}
       </div>
       {p.dossier && (
         <div className={f.actions}>

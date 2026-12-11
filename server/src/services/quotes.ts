@@ -274,6 +274,7 @@ export async function acceptQuote(quoteId: string, buyer: Address, buyerSignatur
       terms: bigintsToStrings(terms),
       publicTerms: q.publicTerms,
       termsHash,
+      escrowAddress: escrow,
       buyerSignature,
       sellerSignature,
       status: "awaiting_funding",

@@ -77,7 +77,7 @@ _Pay per call (x402) is outside escrow and works differently: see [The money pat
 | Arc mainnet | [app.proteus.co.in](https://app.proteus.co.in) | `5042` | Real USDC. Sign in with your email or a browser wallet. One real business listed, [Shoonya Store](https://app.proteus.co.in/app/market/shoonya-store-t4e), with its first order paid out. |
 | Arc testnet | [ai.proteus.co.in](https://ai.proteus.co.in) | `5042002` | Test USDC with no value. Sign in with your email or a browser wallet. Example sellers and a demo merch seller. |
 
-_DealEscrow is at the same address on both networks: `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`._
+_DealEscrow on Arc mainnet: `0xb82d45fA8b8514152659A0712e9267D7691eff36` for new deals (the fixed build, deployed 2026-12-11); deals opened on the earlier mainnet escrow `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46` finish there. On Arc testnet: `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`._
 
 ![The Proteus AI market on Arc mainnet, with Shoonya Store listed first](https://app.proteus.co.in/docs/market.jpg)
 _The market: each seller with its Arc identity, links and services priced from the cheapest pack. (Arc mainnet)_

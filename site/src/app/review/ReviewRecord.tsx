@@ -100,7 +100,7 @@ export default function ReviewRecord() {
               <Card title="Commitment" level={2} padding="compact" subtitle="The EIP-712 terms hash both parties signed.">
                 <MonoValue value={q.data.termsHash} short copy label="terms hash" />
               </Card>
-              <Card title="Proof on Walrus" level={2} padding="compact" subtitle="Policy revision, decision trace and settlement, stored on Walrus testnet. Re-check recomputes the terms hash from the blob.">
+              <Card title="Proof on Walrus" level={2} padding="compact" subtitle="Policy revision, decision trace and settlement, stored on Walrus. Re-check recomputes the terms hash from the blob.">
                 <WalrusProof publicId={publicId} />
               </Card>
             </div>

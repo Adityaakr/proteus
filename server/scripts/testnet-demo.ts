@@ -59,17 +59,20 @@ const health = await api<{ escrowAddress: Address; chainId: number; relayer: str
 assert(health.escrowAddress, "ESCROW_ADDRESS not configured on the API");
 assert(health.chainId === chainId, `API chainId ${health.chainId} != rpc ${chainId}`);
 log("health", health.relayer, health.agentAdapter, "escrow", health.escrowAddress, "chain", chainId);
-const escrow = health.escrowAddress;
+// New deals are signed against the API's current escrow; a resumed deal keeps the one it was signed against.
+let escrow = health.escrowAddress;
 
 // Resume mode: DEAL_ID=<id> skips negotiation and funding and continues an already funded deal.
 const RESUME = process.env.DEAL_ID;
 let deal: { id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string };
 let prepaid = 0n;
 if (RESUME) {
-  const d = await api<{ id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string; terms: { prepaid: string } }>(`/api/deals/${RESUME}`);
+  const d = await api<{ id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string; terms: { prepaid: string }; escrowAddress: Address | null }>(`/api/deals/${RESUME}`);
   deal = d;
   prepaid = BigInt(d.terms.prepaid);
-  log("resuming deal", d.id, "status", d.status);
+  if (!d.escrowAddress) throw new Error(`ASSERT: deal ${d.id} was signed on an escrow the API does not list: add it to ESCROW_PREVIOUS_ADDRESSES`);
+  escrow = d.escrowAddress;
+  log("resuming deal", d.id, "status", d.status, "on escrow", escrow, escrow.toLowerCase() === health.escrowAddress.toLowerCase() ? "(current)" : "(earlier escrow)");
 } else {
 // 1. Negotiate
 const neg = await api<{ id: string }>("/api/negotiations", { method: "POST", body: JSON.stringify({ sellerSlug: "northwind-support", productSlug: "order-support", buyerAddress: buyer.address }) });

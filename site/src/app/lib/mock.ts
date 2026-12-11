@@ -677,7 +677,7 @@ async function execute(slug: string, body: Body, headers: Record<string, string>
 
 function termsHashOf(d: DealRec): Hex {
   const t = d.deal.terms;
-  return hashTerms(d.deal.chainId, d.deal.escrowAddress, {
+  return hashTerms(d.deal.chainId, d.deal.escrowAddress!, {
     dealId: BigInt(t.dealId),
     buyer: t.buyer,
     seller: t.seller,
@@ -719,7 +719,7 @@ async function usage(id: string): Promise<T.UsageResponse> {
     };
     out.pendingAcceptance = {
       acceptance,
-      typedData: { domain: { ...domain(d.deal.chainId, d.deal.escrowAddress) }, types: clone(ACCEPTANCE_TYPES) as unknown as T.TypedDataWire["types"], primaryType: "Acceptance", message: acceptance },
+      typedData: { domain: { ...domain(d.deal.chainId, d.deal.escrowAddress!) }, types: clone(ACCEPTANCE_TYPES) as unknown as T.TypedDataWire["types"], primaryType: "Acceptance", message: acceptance },
     };
   }
   return out;
