@@ -22,12 +22,12 @@ contract Deploy is Script {
         address owner = vm.envOr("ESCROW_OWNER", deployer);
         address arbiter = vm.envOr("ESCROW_ARBITER", deployer);
         string memory path = string.concat("deployments/", vm.toString(block.chainid), ".json");
-        string memory previous = previousEscrows(path);
 
         vm.startBroadcast();
         DealEscrow escrow = new DealEscrow(usdc, owner, arbiter);
         vm.stopBroadcast();
         console2.log("DealEscrow deployed at", address(escrow));
+        string memory previous = previousEscrows(path, address(escrow));
 
         string memory json = string.concat(
             '{"dealEscrow":"', vm.toString(address(escrow)),
@@ -39,15 +39,21 @@ contract Deploy is Script {
         vm.writeFile(path, json);
     }
 
-    /// The JSON array body (quoted addresses) of the escrows this deployment supersedes, newest first.
-    function previousEscrows(string memory path) internal view returns (string memory out) {
+    /// The JSON array body (quoted addresses) of the escrows this deployment supersedes, newest first, without
+    /// `current` or duplicates (a rerun after a failed broadcast or a dry run recorded `current` already).
+    function previousEscrows(string memory path, address current) internal view returns (string memory out) {
         if (!vm.exists(path)) return "";
         string memory raw = vm.readFile(path);
         if (bytes(raw).length == 0 || !vm.keyExistsJson(raw, ".dealEscrow")) return "";
-        out = string.concat('"', vm.toString(vm.parseJsonAddress(raw, ".dealEscrow")), '"');
-        if (vm.keyExistsJson(raw, ".previousDealEscrows")) {
-            address[] memory older = vm.parseJsonAddressArray(raw, ".previousDealEscrows");
-            for (uint256 i = 0; i < older.length; i++) out = string.concat(out, ',"', vm.toString(older[i]), '"');
+        address[] memory older = vm.keyExistsJson(raw, ".previousDealEscrows") ? vm.parseJsonAddressArray(raw, ".previousDealEscrows") : new address[](0);
+        address[] memory all = new address[](older.length + 1);
+        all[0] = vm.parseJsonAddress(raw, ".dealEscrow");
+        for (uint256 i = 0; i < older.length; i++) all[i + 1] = older[i];
+        for (uint256 i = 0; i < all.length; i++) {
+            bool skip = all[i] == current;
+            for (uint256 j = 0; j < i && !skip; j++) skip = all[j] == all[i];
+            if (skip) continue;
+            out = string.concat(out, bytes(out).length == 0 ? '"' : ',"', vm.toString(all[i]), '"');
         }
     }
 }

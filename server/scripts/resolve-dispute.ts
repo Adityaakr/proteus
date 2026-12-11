@@ -7,11 +7,12 @@
  * Key: ARBITER_PRIVATE_KEY (must be the escrow's arbiter). On Arc testnet it falls back to DEPLOYER_PRIVATE_KEY, the
  * arbiter set at deployment. On mainnet ARBITER_PRIVATE_KEY is required and nothing is sent without --confirm.
  */
-import { createWalletClient, http, parseUnits, type Address, type Hex } from "viem";
+import { createWalletClient, http, parseUnits, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { env } from "../src/env";
 import { dealEscrowAbi } from "../src/chain/abi";
-import { chain, escrowAddress, feeParams, publicClient } from "../src/chain/client";
+import { chain, feeParams, publicClient } from "../src/chain/client";
+import { dealEscrow } from "../src/chain/escrows";
 import { loadDeal } from "../src/services/deals";
 import { disputeView } from "../src/services/disputes";
 
@@ -24,11 +25,12 @@ if (!key) throw new Error("ARBITER_PRIVATE_KEY is required on Arc mainnet.");
 const arbiter = privateKeyToAccount(key as Hex);
 
 const deal = await loadDeal(dealId);
+const escrow = dealEscrow(deal);
 const view = await disputeView(dealId);
 if (view.arbiter.toLowerCase() !== arbiter.address.toLowerCase()) throw new Error(`This key (${arbiter.address}) is not the escrow arbiter (${view.arbiter}).`);
 const toSeller = parseUnits(sellerArg, 6);
 const toBuyer = parseUnits(buyerArg, 6);
-const [deposit, settled, refunded] = (await publicClient.readContract({ address: escrowAddress(), abi: dealEscrowAbi, functionName: "balances", args: [deal.dealIdOnchain] })) as readonly [bigint, bigint, bigint, bigint];
+const [deposit, settled, refunded] = (await publicClient.readContract({ address: escrow, abi: dealEscrowAbi, functionName: "balances", args: [deal.dealIdOnchain] })) as readonly [bigint, bigint, bigint, bigint];
 const remaining = deposit - settled - refunded;
 console.log({ deal: dealId, reason: view.dispute?.reason, remaining: remaining.toString(), toSeller: toSeller.toString(), toBuyer: toBuyer.toString(), network: mainnet ? "Arc mainnet" : "Arc testnet" });
 if (toSeller + toBuyer > remaining) throw new Error("The split exceeds the unspent balance.");
@@ -37,7 +39,7 @@ if (mainnet && !confirm) {
   process.exit(0);
 }
 const wallet = createWalletClient({ account: arbiter, chain, transport: http(env.ARC_RPC_URL) });
-const { request } = await publicClient.simulateContract({ account: arbiter, address: escrowAddress() as Address, abi: dealEscrowAbi, functionName: "resolveDispute", args: [deal.dealIdOnchain, toSeller, toBuyer], ...(await feeParams()) });
+const { request } = await publicClient.simulateContract({ account: arbiter, address: escrow, abi: dealEscrowAbi, functionName: "resolveDispute", args: [deal.dealIdOnchain, toSeller, toBuyer], ...(await feeParams()) });
 const hash = await wallet.writeContract(request);
 await publicClient.waitForTransactionReceipt({ hash });
 console.log("resolveDispute tx", hash);

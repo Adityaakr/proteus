@@ -9,14 +9,13 @@ import { sql as dsql } from "drizzle-orm";
 import { formatUnits, isAddressEqual, type Address } from "viem";
 import { dealEscrowAbi, erc20Abi } from "../src/chain/abi";
 import { publicClient, usdcAddress } from "../src/chain/client";
-import { backfillDealEscrows, dealEscrowAddress, knownEscrows } from "../src/chain/escrows";
+import { dealEscrowAddress, knownEscrows } from "../src/chain/escrows";
 import { db, schema, sql } from "../src/db";
 import { env } from "../src/env";
 
 const OPEN = ["awaiting_funding", "funding_pending", "funded", "active", "disputed"];
 const STATUS = ["None", "Funded", "Disputed", "Closed"];
 
-await backfillDealEscrows();
 const rows = await db.select().from(schema.deals);
 const escrows = knownEscrows();
 for (const d of rows) {
