@@ -10,7 +10,7 @@ import { db, schema } from "../db";
 import { HttpError } from "../lib/http";
 import { dealEscrowAbi } from "../chain/abi";
 import { publicClient } from "../chain/client";
-import { dealEscrow } from "../chain/escrows";
+import { dealEscrowAddress } from "../chain/escrows";
 import { loadDeal } from "./deals";
 
 export const reasonHash = (reason: string): Hex => keccak256(toHex(reason.trim()));
@@ -19,7 +19,8 @@ export async function disputeView(dealId: string) {
   const deal = await loadDeal(dealId);
   const [d] = await db.select().from(schema.disputes).where(eq(schema.disputes.dealId, dealId));
   // The deal's own escrow: a deal signed before an escrow redeploy is disputed on the earlier contract.
-  const escrow = dealEscrow(deal);
+  const escrow = dealEscrowAddress(deal);
+  if (!escrow) throw new Error("ESCROW_ADDRESS not configured (deploy contracts first)");
   const arbiter = (await publicClient.readContract({ address: escrow, abi: dealEscrowAbi, functionName: "arbiter" })) as Address;
   return {
     canOpen: ["funded", "active"].includes(deal.status) && !d,
@@ -38,7 +39,8 @@ export async function recordDispute(dealId: string, txHash: Hex, reason: string)
   const deal = await loadDeal(dealId);
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash, timeout: 60_000 });
   if (receipt.status !== "success") throw new HttpError(409, "The dispute transaction reverted on chain.");
-  const [ev] = parseEventLogs({ abi: dealEscrowAbi, eventName: "DisputeOpened", logs: receipt.logs.filter((l) => isAddressEqual(l.address, dealEscrow(deal))) }) as unknown as { args: { dealId: bigint; by: Address; reasonHash: Hex } }[];
+  const escrow = dealEscrowAddress(deal);
+  const [ev] = parseEventLogs({ abi: dealEscrowAbi, eventName: "DisputeOpened", logs: receipt.logs.filter((l) => escrow !== null && isAddressEqual(l.address, escrow)) }) as unknown as { args: { dealId: bigint; by: Address; reasonHash: Hex } }[];
   if (!ev || ev.args.dealId !== deal.dealIdOnchain) throw new HttpError(409, "No DisputeOpened event for this deal in that transaction.");
   if (ev.args.reasonHash !== reasonHash(text)) throw new HttpError(409, "The reason does not match the hash recorded on chain.");
   const by = isAddressEqual(ev.args.by, deal.buyerAddress as Address) ? "buyer" : "seller";

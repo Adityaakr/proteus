@@ -3,8 +3,7 @@
  * and the arithmetic are unit-tested (test/walrus-network.test.ts).
  *
  * The Walrus network follows the deployment: the Arc mainnet service (CHAIN_ID 5042) writes to Walrus mainnet, the Arc
- * testnet service to Walrus testnet. WALRUS_NETWORK overrides that; an upload relay URL that names the other network
- * is refused rather than silently mixing a mainnet Sui key with a testnet relay (or the reverse).
+ * testnet service to Walrus testnet. An upload relay URL that names the other network is refused rather than silently mixing a mainnet Sui key with a testnet relay (or the reverse).
  */
 export type WalrusNetwork = "testnet" | "mainnet";
 
@@ -55,23 +54,21 @@ export interface WalrusSettings {
 export interface WalrusEnvInput {
   /** The Arc network this service runs on (from CHAIN_ID). */
   arcNetwork: WalrusNetwork;
-  WALRUS_NETWORK?: WalrusNetwork;
   WALRUS_UPLOAD_RELAY?: string;
   WALRUS_EPOCHS?: number;
-  WALRUS_MAX_TIP_MIST?: number;
 }
 
 /** Resolves the Walrus settings for this service. Throws on a relay that belongs to the other network. */
 export function resolveWalrusSettings(input: WalrusEnvInput): WalrusSettings {
-  const network = input.WALRUS_NETWORK ?? input.arcNetwork;
+  const network = input.arcNetwork;
   const info = WALRUS_NETWORKS[network];
   const relaySetting = input.WALRUS_UPLOAD_RELAY?.trim() || info.uploadRelay;
   const uploadRelay = relaySetting === "off" ? undefined : relaySetting;
   const other: WalrusNetwork = network === "mainnet" ? "testnet" : "mainnet";
   if (uploadRelay && new RegExp(`[./-]${other}[./-]`, "i").test(uploadRelay)) {
-    throw new Error(`WALRUS_UPLOAD_RELAY=${uploadRelay} is a ${other} relay but proofs go to Walrus ${network}. Unset it (the ${network} relay is the default) or set WALRUS_NETWORK.`);
+    throw new Error(`WALRUS_UPLOAD_RELAY=${uploadRelay} is a ${other} relay but proofs go to Walrus ${network}. Unset it (the ${network} relay is the default).`);
   }
-  return { network, info, uploadRelay, maxTipMist: input.WALRUS_MAX_TIP_MIST ?? info.maxTipMist, epochs: input.WALRUS_EPOCHS ?? info.defaultEpochs };
+  return { network, info, uploadRelay, maxTipMist: info.maxTipMist, epochs: input.WALRUS_EPOCHS ?? info.defaultEpochs };
 }
 
 /** Network a stored row was written to. Rows from before the switch carry null: every earlier write went to testnet. */
@@ -90,7 +87,7 @@ const MIB = 1024 * 1024;
  * Encoded size of a blob, as @mysten/walrus computes it (RS2 encoding). For a small blob the per-shard metadata
  * (n_shards x 2 digests, stored on every shard) dominates: with 1000 shards that is about 61 MiB whatever the payload.
  */
-export function encodedBlobLength(unencoded: number, nShards: number): number {
+function encodedBlobLength(unencoded: number, nShards: number): number {
   const maxFaulty = Math.floor((nShards - 1) / 3);
   const minCorrect = nShards - maxFaulty;
   const primary = minCorrect - maxFaulty;

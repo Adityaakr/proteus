@@ -7,8 +7,6 @@
  * relayer funds escrow -> provision -> 3 service calls (delivered / handoff / not found) -> buyer signs
  * cumulative usage -> relayer settles -> seller closes term -> refund of unused balance -> public record.
  * Prints every transaction hash. Exits non-zero on any mismatch. Nothing here is simulated.
- * STOP_AFTER_FUNDING=1 stops once the deal is funded and provisioned (it stays open; finish it later with DEAL_ID=<id>,
- * which is how the escrow migration rehearsal leaves a deal on the old escrow across a redeploy).
  */
 import { createPublicClient, createWalletClient, http, parseAbi, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -135,10 +133,6 @@ if (!apiKey) {
 }
 assert(apiKey, "no service key available");
 log("provisioned; deposit on chain", active.balances.deposit);
-if (process.env.STOP_AFTER_FUNDING === "1") {
-  console.log(`\nFUNDED ${deal.id} on escrow ${escrow}; finish it with DEAL_ID=${deal.id}`);
-  process.exit(0);
-}
 
 // 4. Use the service: delivered, handoff, not found, and a retry that must not double charge
 const call = (requestId: string, input: Record<string, string>) => api<{ status: string; billable: boolean; deal: { cumulativeUnits: string; cumulativeCharged: string }; answer: string }>(`/api/services/order-support/execute`, { method: "POST", headers: { authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ requestId, input }) });

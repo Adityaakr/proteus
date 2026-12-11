@@ -33,7 +33,7 @@ Avoid anvil account 1 as the buyer: it is the blocklisted test address on Arc.
 
 The same setup rehearses moving to a redeployed DealEscrow while a deal stays open on the old one (done on 2026-12-12 for the Arc mainnet migration below; logs kept outside the repo):
 
-1. Deploy escrow A as above, start the API with `ESCROW_ADDRESS=<A>`, then fund a deal and leave it open: `STOP_AFTER_FUNDING=1 ... npx tsx scripts/testnet-demo.ts` prints `FUNDED <deal id> on escrow <A>`.
+1. Deploy escrow A as above, start the API with `ESCROW_ADDRESS=<A>`, then fund a deal and leave it open: run `testnet-demo.ts` and stop it (Ctrl-C) once it logs `provisioned; deposit on chain`. Note the deal id it printed.
 2. To exercise the startup backfill as well, clear the column the way a pre-migration row has it: `psql $DATABASE_URL -c 'update deals set escrow_address = null'`. Stop the API.
 3. Deploy again with the same command. `deployments/31337.json` now names B as `dealEscrow` and lists A in `previousDealEscrows`.
 4. Start the API with `ESCROW_ADDRESS=<B> ESCROW_PREVIOUS_ADDRESSES=<A>`. The log shows `[escrows] recorded the escrow on 1 earlier deal(s)`, and the reconciler watches both escrows.
@@ -93,7 +93,7 @@ A buyer who opened an offer before step 3 and signs it after gets "buyer signatu
 
 ### Walrus deal proofs on mainnet
 
-The Walrus network follows `CHAIN_ID`: the mainnet service writes deal proofs to Walrus mainnet through `https://upload-relay.mainnet.walrus.space`, and links go to `https://aggregator.walrus-mainnet.walrus.space` and `suiscan.xyz/mainnet`. The testnet service stays on Walrus testnet. Overrides are `WALRUS_NETWORK`, `WALRUS_EPOCHS` (default 26 on mainnet, about a year of 14-day epochs; 5 on testnet), `WALRUS_UPLOAD_RELAY` and `WALRUS_MAX_TIP_MIST`. A relay URL that names the other network stops the service at startup. Check for that if the mainnet service was created by copying the testnet variables: leave `WALRUS_UPLOAD_RELAY` unset. Rows written before the switch are marked as testnet and keep their testnet links. A deal or policy first written on testnet starts a new entry in the mainnet publications, and its record names the testnet blob as `previous`.
+The Walrus network follows `CHAIN_ID`: the mainnet service writes deal proofs to Walrus mainnet through `https://upload-relay.mainnet.walrus.space`, and links go to `https://aggregator.walrus-mainnet.walrus.space` and `suiscan.xyz/mainnet`. The testnet service stays on Walrus testnet. There is no network override. Until the Walrus mainnet wallet is funded, leave `WALRUS_SUI_PRIVATE_KEY` unset on the mainnet service, which turns proofs off. The other settings are `WALRUS_EPOCHS` (default 26 on mainnet, about a year of 14-day epochs; 5 on testnet) and `WALRUS_UPLOAD_RELAY`. A relay URL that names the other network stops the service at startup. Check for that if the mainnet service was created by copying the testnet variables: leave `WALRUS_UPLOAD_RELAY` unset. Rows written before the switch are marked as testnet and keep their testnet links. A deal or policy first written on testnet starts a new entry in the mainnet publications, and its record names the testnet blob as `previous`.
 
 Cost per proof, from the live Walrus mainnet system object on 2026-12-12 (`npx tsx server/scripts/walrus-cost.ts mainnet`, read-only):
 - Prices: 1000 shards, storage 116,356 FROST per MiB per epoch, write 211,557 FROST per MiB, Sui reference gas price 100 MIST, relay tip 40 MIST per KiB of encoded size.
@@ -110,7 +110,7 @@ Cost per proof, from the live Walrus mainnet system object on 2026-12-12 (`npx t
 Steps:
 1. Make a dedicated Sui Ed25519 key for the mainnet service. Do not reuse the testnet key. For example: `npx tsx -e 'import {Ed25519Keypair} from "@mysten/sui/keypairs/ed25519"; const k=Ed25519Keypair.generate(); console.log(k.toSuiAddress()); console.error(k.getSecretKey())'` in `server/` prints the address on stdout and the secret on stderr.
 2. Send SUI and WAL on Sui mainnet to that address, in the amounts above.
-3. On the mainnet service, set `WALRUS_SUI_PRIVATE_KEY=<suiprivkey1...>`. Leave `WALRUS_NETWORK` and `WALRUS_UPLOAD_RELAY` unset.
+3. On the mainnet service, set `WALRUS_SUI_PRIVATE_KEY=<suiprivkey1...>`. Leave `WALRUS_UPLOAD_RELAY` unset.
 4. `cd server && railway run --service <mainnet service> npx tsx scripts/walrus-status.ts` should print `network Walrus mainnet` and the balances. The first funded deal creates the two publications (`proteus-policies@mainnet` and `proteus-deals@mainnet` rows in `walrus_publications`), and its Verify panel then reads "stored on Walrus mainnet".
 
 ## Hosting on Railway (site and API in one service)

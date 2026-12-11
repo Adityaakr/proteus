@@ -70,16 +70,12 @@ const Env = z.object({
    * network below. Off when unset. Use a separate key per service: the mainnet one holds real SUI and WAL.
    */
   WALRUS_SUI_PRIVATE_KEY: unsetIfEmpty(z.string().startsWith("suiprivkey1").optional()),
-  /** Walrus network for proofs. Unset: follows CHAIN_ID (Arc mainnet → Walrus mainnet, Arc testnet → Walrus testnet). */
-  WALRUS_NETWORK: unsetIfEmpty(z.enum(["testnet", "mainnet"]).optional()),
   /** Storage epochs per proof blob. Unset: 5 on testnet (1-day epochs), 26 on mainnet (14-day epochs, about a year). */
   WALRUS_EPOCHS: unsetIfEmpty(z.coerce.number().int().min(1).max(53).optional()),
   /** Deals and policy saves older than this when the queue first sees them are not written (each write spends WAL). */
   WALRUS_BACKFILL_HOURS: z.coerce.number().min(0).default(24),
   /** Walrus upload relay for proof blobs. Unset: the relay of the Walrus network above; "off": write to storage nodes directly. */
   WALRUS_UPLOAD_RELAY: unsetIfEmpty(z.string().optional()),
-  /** Most MIST one upload may tip the relay. Unset: 10,000 on testnet (constant 105 tip), 10,000,000 on mainnet (40 MIST per KiB encoded). */
-  WALRUS_MAX_TIP_MIST: unsetIfEmpty(z.coerce.number().int().min(0).optional()),
   OPENROUTER_MODEL: z.string().default("anthropic/claude-sonnet-4.5"),
   /** Optional. Lets the website importer render pages that need JavaScript through Firecrawl. Off when unset. */
   FIRECRAWL_API_KEY: unsetIfEmpty(z.string().min(8).optional()),
@@ -156,13 +152,13 @@ setDefaultChainId(env.CHAIN_ID);
  * no WALRUS_SUI_PRIVATE_KEY nothing is written, so it only warns.
  */
 function walrusSettings(): WalrusSettings {
-  const input = { arcNetwork: networkOf(env.CHAIN_ID), WALRUS_NETWORK: env.WALRUS_NETWORK, WALRUS_UPLOAD_RELAY: env.WALRUS_UPLOAD_RELAY, WALRUS_EPOCHS: env.WALRUS_EPOCHS, WALRUS_MAX_TIP_MIST: env.WALRUS_MAX_TIP_MIST };
+  const input = { arcNetwork: networkOf(env.CHAIN_ID), WALRUS_UPLOAD_RELAY: env.WALRUS_UPLOAD_RELAY, WALRUS_EPOCHS: env.WALRUS_EPOCHS };
   try {
     return resolveWalrusSettings(input);
   } catch (e) {
     if (env.WALRUS_SUI_PRIVATE_KEY) throw e;
     console.warn(`[env] ${(e as Error).message} (ignored: WALRUS_SUI_PRIVATE_KEY is not set)`);
-    const network = input.WALRUS_NETWORK ?? input.arcNetwork;
+    const network = input.arcNetwork;
     return { network, info: WALRUS_NETWORKS[network], uploadRelay: WALRUS_NETWORKS[network].uploadRelay, maxTipMist: WALRUS_NETWORKS[network].maxTipMist, epochs: env.WALRUS_EPOCHS ?? WALRUS_NETWORKS[network].defaultEpochs };
   }
 }

@@ -1,6 +1,6 @@
 /**
- * Prints the Walrus proof wallet and its SUI / WAL balances on the Walrus network this service writes to (WALRUS_NETWORK,
- * or the one that follows CHAIN_ID). Read-only. `npx tsx scripts/walrus-status.ts`
+ * Prints the Walrus proof wallet and its SUI / WAL balances on the Walrus network this service writes to (the one that
+ * follows CHAIN_ID). Read-only. `npx tsx scripts/walrus-status.ts`
  */
 import { env, walrus } from "../src/env";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
