@@ -330,7 +330,8 @@ export interface Deal {
   publicId: string;
   status: DealStatus;
   chainId: number;
-  escrowAddress: Address;
+  /** Null when the deal was signed on an escrow this service no longer lists. */
+  escrowAddress: Address | null;
   usdcAddress: Address;
   dealIdOnchain: string;
   terms: TermsWire;

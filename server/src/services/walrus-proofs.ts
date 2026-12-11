@@ -241,6 +241,8 @@ async function lastTx(deal: DealRow): Promise<{ kind: string; txHash: string } |
 }
 
 async function syncDeal(deal: DealRow) {
+  const escrow = dealEscrowAddress(deal);
+  if (!escrow) throw new Error("the deal's escrow is not configured (its termsHash matches neither ESCROW_ADDRESS nor ESCROW_PREVIOUS_ADDRESSES)");
   const policy = await dealPolicy(deal);
   // The dossier points at a policy revision published on the same network.
   if (policy && (!policy.walrusBlobId || rowNetwork(policy.walrusNetwork) !== NETWORK)) await syncPolicy(policy);
@@ -268,7 +270,7 @@ async function syncDeal(deal: DealRow) {
       // The buyer's signature would reveal the buyer's wallet, so only its hash is public.
       buyerSignatureSha256: sha256(deal.buyerSignature),
     },
-    escrow: { contract: dealEscrowAddress(deal), fundingTx: deal.fundingTxHash, fundedAt: deal.fundedAt?.toISOString() ?? null },
+    escrow: { contract: escrow, fundingTx: deal.fundingTxHash, fundedAt: deal.fundedAt?.toISOString() ?? null },
     metering: {
       acceptedUnits: deal.acceptedUnits.toString(),
       acceptedAmountMicroUsdc: deal.acceptedAmount.toString(),
@@ -418,7 +420,8 @@ export async function recheckDeal(deal: DealRow) {
   const raw = await res.text();
   const blob = JSON.parse(raw) as { termsHash: string; terms: Record<string, unknown>; signatures: { seller: Hex; sellerSigner: Address }; escrow: { contract: Address | null } };
   const terms = reviveTerms({ ...blob.terms, buyer: deal.buyerAddress });
-  const escrow = (blob.escrow.contract ?? dealEscrowAddress(deal)) as Address;
+  const escrow = blob.escrow.contract ?? dealEscrowAddress(deal);
+  if (!escrow) throw new HttpError(409, "The dossier names no escrow contract and this deal's escrow is not configured here, so its terms hash cannot be recomputed.");
   const recomputed = hashTerms(env.CHAIN_ID, escrow, terms);
   const sellerRecovered = await recoverTypedDataAddress({ domain: termsDomain(env.CHAIN_ID, escrow), types: TERMS_TYPES, primaryType: "Terms", message: terms, signature: blob.signatures.seller }).catch(() => null);
   const checks = {

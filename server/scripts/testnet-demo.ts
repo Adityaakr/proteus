@@ -67,9 +67,10 @@ const RESUME = process.env.DEAL_ID;
 let deal: { id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string };
 let prepaid = 0n;
 if (RESUME) {
-  const d = await api<{ id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string; terms: { prepaid: string }; escrowAddress: Address }>(`/api/deals/${RESUME}`);
+  const d = await api<{ id: string; publicId: string; termsHash: string; dealIdOnchain: string; status: string; terms: { prepaid: string }; escrowAddress: Address | null }>(`/api/deals/${RESUME}`);
   deal = d;
   prepaid = BigInt(d.terms.prepaid);
+  if (!d.escrowAddress) throw new Error(`ASSERT: deal ${d.id} was signed on an escrow the API does not list: add it to ESCROW_PREVIOUS_ADDRESSES`);
   escrow = d.escrowAddress;
   log("resuming deal", d.id, "status", d.status, "on escrow", escrow, escrow.toLowerCase() === health.escrowAddress.toLowerCase() ? "(current)" : "(earlier escrow)");
 } else {

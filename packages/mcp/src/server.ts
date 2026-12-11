@@ -38,7 +38,7 @@ async function net() {
 async function dealEscrowOf(deal: { escrowAddress?: string | null }): Promise<Address> {
   const h = await net();
   const known = [h.escrowAddress, ...(h.previousEscrowAddresses ?? [])].filter(Boolean) as Address[];
-  const e = (deal.escrowAddress ?? h.escrowAddress) as Address | null;
+  const e = (deal.escrowAddress === undefined ? h.escrowAddress : deal.escrowAddress) as Address | null;
   if (!e || !known.some((k) => k.toLowerCase() === e.toLowerCase())) throw new Error(`Refused: the deal's escrow ${e ?? "(none)"} is not one this service lists.`);
   return e;
 }
