@@ -5,14 +5,14 @@
 <p align="center">
   <a href="contracts/src/DealEscrow.sol">DealEscrow.sol</a> ·
   <a href="https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46">Arc testnet</a> ·
-  <a href="https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46">Arc mainnet</a> ·
+  <a href="https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36">Arc mainnet</a> ·
   <a href="https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract">Read the contract</a> ·
   <a href="docs/acceptance-report.md">Acceptance report</a> ·
   <a href="docs/api.md">API</a> ·
   <a href="#verify-it-yourself-on-arc-testnet">Verify it yourself</a>
 </p>
 
-<p align="center"><sub>DealEscrow is deployed at the same address on both networks: <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code></sub></p>
+<p align="center"><sub>DealEscrow on Arc testnet: <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> · on Arc mainnet: <code>0xb82d45fA8b8514152659A0712e9267D7691eff36</code> (the fixed build; deals opened on the earlier mainnet escrow <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> finish there)</sub></p>
 
 <p align="center"><a href="https://www.youtube.com/watch?v=5ydgV2iDsus"><strong>▶ Click here to watch the demo</strong></a></p>
 
@@ -25,7 +25,8 @@
 | Network | Chain id | DealEscrow | Source |
 |---|---|---|---|
 | Arc testnet | 5042002 | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | verified · [read](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract) |
-| Arc mainnet | 5042 | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | verified on Blockscout and [Sourcify](https://sourcify.dev/server/v2/contract/5042/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (exact match) · [read](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract) |
+| Arc mainnet | 5042 | [`0xb82d45fA8b8514152659A0712e9267D7691eff36`](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36) | fixed build, deployed 2026-12-11; source verification pending · [read](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36?tab=read_contract) |
+| Arc mainnet, earlier | 5042 | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | still settles the deals opened on it; verified on Blockscout and [Sourcify](https://sourcify.dev/server/v2/contract/5042/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (exact match) |
 
 | Network | Chain id | ProteusPolicyRegistry | Source |
 |---|---|---|---|
@@ -33,7 +34,7 @@
 | Arc mainnet | 5042 | [`0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B`](https://explorer.arc.io/address/0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B) | verified on [Sourcify](https://sourcify.dev/#/lookup/0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B) (exact match) |
 
 <p align="center">
-  <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> · Arc mainnet (5042) and testnet (5042002) · source verified on Blockscout · solc 0.8.28<br/>
+  <code>0xb82d45fA8b8514152659A0712e9267D7691eff36</code> · Arc mainnet (5042) · <code>0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46</code> · Arc testnet (5042002), and the earlier mainnet escrow · solc 0.8.28<br/>
   USDC escrow · contract unaudited
 </p>
 
@@ -351,7 +352,8 @@ Every hash is a confirmed Arc testnet transaction and links to the explorer. The
 | Contract | |
 |---|---|
 | DealEscrow, Arc testnet (5042002) | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (source verified, [read tab](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract)) |
-| DealEscrow, Arc mainnet (5042) | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (source verified, exact match; [read tab](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract)); deployment [`0xf31053ff…37280`](https://explorer.arc.io/tx/0xf31053ff9ebdf450e739e2a5c5b93316febe7f0af1e0419cfb4f4a7415f37280) |
+| DealEscrow, Arc mainnet (5042) | [`0xb82d45fA8b8514152659A0712e9267D7691eff36`](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36) (fixed build; deployment [`0xcca69367…3ecc9`](https://explorer.arc.io/tx/0xcca69367bf1c71a4520002a7bfc6137c0ac03b1cdfc3dbc05d9d7cf0b7c3ecc9); source verification pending) |
+| DealEscrow, Arc mainnet (5042), earlier | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) (source verified, exact match; [read tab](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46?tab=read_contract)); deployment [`0xf31053ff…37280`](https://explorer.arc.io/tx/0xf31053ff9ebdf450e739e2a5c5b93316febe7f0af1e0419cfb4f4a7415f37280) |
 | Deploy | [`0x406c7f87…cba2a7`](https://explorer.testnet.arc.io/tx/0x406c7f8745d3381e0be492bab698f9bc2a137db96fdab30e69d647dac8cba2a7) |
 | USDC | [`0x3600000000000000000000000000000000000000`](https://explorer.testnet.arc.io/address/0x3600000000000000000000000000000000000000) |
 | Owner and arbiter | [`0x86448dad5B26285379fc7CeE260362A5F4F174D5`](https://explorer.testnet.arc.io/address/0x86448dad5B26285379fc7CeE260362A5F4F174D5) (the deployer) |

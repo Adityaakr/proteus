@@ -65,7 +65,9 @@ Mainnet is chain 5042, RPC https://rpc.mainnet.arc.io, explorer https://explorer
 
 ### Escrow migration: the fixed DealEscrow on Arc mainnet
 
-The live mainnet escrow `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46` (deployed 2026-10-17) runs the code from before the Olympix pre-scan fixes of 2026-12-09 (commit a766a57): the escrow cannot be a party, a deposit is credited only if the full amount arrived, and `refundUnused` closes a fully settled deal. Its on-chain bytecode still contains the removed `NothingToRefund` error. A contract cannot be upgraded in place, so new deals move to a fresh deployment while deals signed against the old one finish there. Their EIP-712 signatures name the old contract as `verifyingContract`, so they cannot move.
+The fixed escrow is deployed on Arc mainnet at `0xb82d45fA8b8514152659A0712e9267D7691eff36` (tx [`0xcca69367…3ecc9`](https://explorer.arc.io/tx/0xcca69367bf1c71a4520002a7bfc6137c0ac03b1cdfc3dbc05d9d7cf0b7c3ecc9), block 35859215, 2026-12-11; owner and arbiter `0x86448dad5b26285379fc7cee260362a5f4f174d5`). Its runtime bytecode matches the current build of `DealEscrow.sol` apart from immutables. `contracts/deployments/5042.json` records it as `dealEscrow`, with the earlier escrow in `previousDealEscrows`.
+
+The earlier mainnet escrow `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46` (deployed 2026-10-17) runs the code from before the Olympix pre-scan fixes of 2026-12-09 (commit a766a57): the escrow cannot be a party, a deposit is credited only if the full amount arrived, and `refundUnused` closes a fully settled deal. Its on-chain bytecode still contains the removed `NothingToRefund` error. A contract cannot be upgraded in place, so new deals move to a fresh deployment while deals signed against the old one finish there. Their EIP-712 signatures name the old contract as `verifyingContract`, so they cannot move.
 
 How the API handles it:
 - `deals.escrow_address` records the escrow every deal was signed against. On startup, rows from before the column get it filled in by matching their `termsHash` against `ESCROW_ADDRESS` and `ESCROW_PREVIOUS_ADDRESSES`. The match is exact because the hash commits to the escrow.
@@ -76,16 +78,15 @@ How the API handles it:
 
 ProteusPolicyRegistry (`0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B`) stays. Its source has not changed since the commit that deployed it (bb143ff, 2026-10-22), and its runtime bytecode on chain is byte-identical to the current build.
 
-Funding: the deployer `0x86448dad5b26285379fc7cee260362a5f4f174d5` pays the deployment. It used 2.09M gas in the rehearsal, about 0.042 USDC at the 20 gwei base fee, and the transaction may reserve up to twice that. The relayer needs nothing extra.
+Funding: none left. The deployment used 2,089,906 gas, paid by the deployer `0x86448dad5b26285379fc7cee260362a5f4f174d5`. The relayer needs nothing extra.
 
 Steps, after the PR that adds `escrow_address` is merged and deployed:
 1. Let the mainnet service redeploy with the new code. Leave `ESCROW_ADDRESS` on the old escrow for now. The deploy log should show `[escrows] recorded the escrow on N earlier deal(s)`, and `/api/health` should show `"previousEscrowAddresses":[]`.
-2. Deploy and verify the fixed escrow. Owner and arbiter default to the deployer, the same as on the old escrow:
-   `cd contracts && USDC_ADDRESS=0x3600000000000000000000000000000000000000 DEPLOYER_PRIVATE_KEY=<deployer key> pnpm deploy:mainnet`
-   `git checkout deployments/latest.json` keeps the testnet record in `latest.json`. `deployments/5042.json` now has the new `dealEscrow` and lists the old escrow in `previousDealEscrows`; commit it.
-   `ESCROW_ADDRESS=<new> pnpm verify:mainnet`
-3. On the mainnet Railway service, set both variables in one change so the service restarts once: `ESCROW_ADDRESS=<new>` and `ESCROW_PREVIOUS_ADDRESSES=0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`. The log should read `[reconciler] ... against <new> (and earlier escrows with open deals: 0x5085…)`.
-4. Check: `/api/health` shows both addresses. `cd server && railway run --service <mainnet service> npx tsx scripts/escrow-status.ts` (with `DATABASE_URL` set to the database's public URL if the private one is not reachable from your machine) lists the deals still on the old escrow and the USDC it holds. Run one small real loop (`scripts/mainnet-loop.ts`); its transactions must go to the new address.
+2. Verify the source of the deployed escrow on explorer.arc.io. Do not deploy again:
+   `cd contracts && ESCROW_ADDRESS=0xb82d45fA8b8514152659A0712e9267D7691eff36 pnpm verify:mainnet`
+   (For a future migration, deploy with `USDC_ADDRESS=0x3600000000000000000000000000000000000000 DEPLOYER_PRIVATE_KEY=<deployer key> pnpm deploy:mainnet`. Then run `git checkout deployments/latest.json` to keep the testnet record there, and commit `deployments/5042.json`, which lists the replaced escrow in `previousDealEscrows`.)
+3. On the mainnet Railway service, set both variables in one change so the service restarts once: `ESCROW_ADDRESS=0xb82d45fA8b8514152659A0712e9267D7691eff36` and `ESCROW_PREVIOUS_ADDRESSES=0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`. The log should read `[reconciler] ... against 0xb82d45fA… (and earlier escrows with open deals: 0x5085…)`.
+4. Check: `/api/health` shows both addresses. `cd server && railway run --service <mainnet service> npx tsx scripts/escrow-status.ts` (with `DATABASE_URL` set to the database's public URL if the private one is not reachable from your machine) lists the deals still on the old escrow and the USDC it holds. Run one small real loop (`scripts/mainnet-loop.ts`); its transactions must go to `0xb82d45fA8b8514152659A0712e9267D7691eff36`.
 5. Keep the old address in `ESCROW_PREVIOUS_ADDRESSES` while `escrow-status.ts` reports deals still running there. It is harmless to keep it longer: pages and records of old deals use the address recorded on their rows.
 
 A buyer who opened an offer before step 3 and signs it after gets "buyer signature does not match the quoted terms" and has to reload the offer, which then names the new escrow.
