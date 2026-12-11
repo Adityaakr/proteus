@@ -1,7 +1,8 @@
 /**
  * Escrow migration status. Read-only: for ESCROW_ADDRESS and every escrow in ESCROW_PREVIOUS_ADDRESSES (and any other
  * escrow a deal row names), prints the USDC it holds, the deals this database has on it by status, and each open
- * deal's on-chain state. An earlier escrow is drained when no deal on it is Funded with money left or Disputed.
+ * deal's on-chain state. An earlier escrow is drained when no deal on it is Funded with money left or Disputed. An open
+ * deal whose escrow cannot be found (its termsHash matches no configured escrow) counts as still running.
  *   npx tsx scripts/escrow-status.ts
  * Exit code 0 always; the last line says "drained" or names what still runs there.
  */
@@ -43,6 +44,12 @@ for (const escrow of escrows) {
     console.log(`  ${d.id} db ${d.status}, chain ${STATUS[onchain.status] ?? onchain.status}, remaining ${usdc(left)} USDC${live ? "  <- still settling or refunding here" : ""}`);
   }
 }
+const unmatched = rows.filter((d) => OPEN.includes(d.status) && !dealEscrowAddress(d));
+if (unmatched.length) {
+  console.log(`\nno known escrow (add the escrow they were signed on to ESCROW_PREVIOUS_ADDRESSES):`);
+  for (const d of unmatched) console.log(`  ${d.id} db ${d.status}`);
+}
+stillRunning += unmatched.length;
 const [{ n } = { n: 0 }] = await db.select({ n: dsql<number>`count(*)::int` }).from(schema.deals).where(dsql`${schema.deals.escrowAddress} is null`);
 console.log(`\n${stillRunning ? `${stillRunning} deal(s) still running on earlier escrows: keep them in ESCROW_PREVIOUS_ADDRESSES` : "earlier escrows drained: no Funded deal with money left and no dispute"}${n ? `; ${n} deal row(s) still have no escrow recorded` : ""}`);
 await sql.end();

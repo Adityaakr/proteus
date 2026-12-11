@@ -53,8 +53,14 @@ describe("which escrow a deal is on", () => {
     expect(dealEscrowAddress({ ...signedOnOld, escrowAddress: OLD }, 5042, [NEW])).toBe(OLD);
   });
 
-  it("an unmatched legacy row falls back to ESCROW_ADDRESS (a service that never redeployed)", () => {
-    expect(dealEscrowAddress({ ...signedOnOld, termsHash: `0x${"00".repeat(32)}` }, 5042, [NEW, OLD])).toBe(NEW);
-    expect(dealEscrowAddress({ ...signedOnOld, termsHash: `0x${"00".repeat(32)}` }, 5042, [])).toBeNull();
+  it("a signed legacy row whose escrow is not configured has no escrow, never the current one", () => {
+    // ESCROW_PREVIOUS_ADDRESSES left out after the redeploy: the deal must not be read or settled on NEW.
+    expect(dealEscrowAddress(signedOnOld, 5042, [NEW])).toBeNull();
+    expect(dealEscrowAddress(signedOnOld, 5042, [])).toBeNull();
+  });
+
+  it("a row with no signed terms uses the current escrow", () => {
+    expect(dealEscrowAddress({ escrowAddress: null, terms: {}, termsHash: "" }, 5042, [NEW, OLD])).toBe(NEW);
+    expect(dealEscrowAddress({ escrowAddress: null, terms: {}, termsHash: "" }, 5042, [])).toBeNull();
   });
 });

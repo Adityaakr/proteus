@@ -231,6 +231,23 @@ describe("a deal signed against the earlier escrow", () => {
     expect(h.updates).toEqual([]);
   });
 
+  it("signed on an escrow missing from ESCROW_PREVIOUS_ADDRESSES: not filed under ESCROW_ADDRESS, and not drained", async () => {
+    const STRAY = "0x2222222222222222222222222222222222222222";
+    const stray = deal("legacy-stray", 46n, STRAY, null, "funded");
+    h.rows.push(stray, deal("new-deal", 43n, NEW, NEW, "funded"));
+    const { dealEscrow, dealEscrowAddress } = await import("../src/chain/escrows");
+    expect(dealEscrowAddress(stray)).toBeNull();
+    expect(() => dealEscrow(stray)).toThrow(/deal escrow unknown/);
+
+    const out = await runScript("escrow-status");
+    const newSection = out.split("\n\n").find((s) => s.includes(`${NEW}  current (new deals)`))!;
+    expect(newSection).toMatch(/deals here: funded 1$/m);
+    expect(out).toMatch(/no known escrow[^\n]*\n {2}legacy-stray db funded/);
+    expect(out).toMatch(/1 deal\(s\) still running on earlier escrows/);
+    expect(out).not.toMatch(/earlier escrows drained/);
+    expect(h.updates).toEqual([]);
+  });
+
   it("is resolved by resolve-dispute on the earlier escrow, not ESCROW_ADDRESS", async () => {
     h.rows.push(deal("legacy-old", 42n, OLD, null, "disputed"));
     const out = await runScript("resolve-dispute", ["legacy-old", "0.3", "0.5"]);

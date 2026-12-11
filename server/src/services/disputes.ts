@@ -20,7 +20,7 @@ export async function disputeView(dealId: string) {
   const [d] = await db.select().from(schema.disputes).where(eq(schema.disputes.dealId, dealId));
   // The deal's own escrow: a deal signed before an escrow redeploy is disputed on the earlier contract.
   const escrow = dealEscrowAddress(deal);
-  if (!escrow) throw new Error("ESCROW_ADDRESS not configured (deploy contracts first)");
+  if (!escrow) throw new HttpError(409, "This deal's escrow is not configured on this service.");
   const arbiter = (await publicClient.readContract({ address: escrow, abi: dealEscrowAbi, functionName: "arbiter" })) as Address;
   return {
     canOpen: ["funded", "active"].includes(deal.status) && !d,

@@ -35,18 +35,20 @@ export function escrowForTerms(chainId: number, terms: unknown, termsHash: strin
 }
 
 /**
- * The escrow a deal was signed against: its recorded address, else the known escrow that matches its termsHash, else
- * ESCROW_ADDRESS (a deal from before this column on a service that has never redeployed). Null without any escrow.
+ * The escrow a deal was signed against: its recorded address, else the known escrow that matches its termsHash. A row
+ * with no signed terms uses ESCROW_ADDRESS. Null when a signed row matches no known escrow (its escrow is missing from
+ * ESCROW_PREVIOUS_ADDRESSES) or no escrow is configured.
  */
 export function dealEscrowAddress(deal: DealEscrowFields, chainId: number = env.CHAIN_ID, known: readonly Address[] = knownEscrows()): Address | null {
   if (deal.escrowAddress) return deal.escrowAddress as Address;
-  return escrowForTerms(chainId, deal.terms, deal.termsHash, known) ?? known[0] ?? null;
+  if (!deal.termsHash) return known[0] ?? null;
+  return escrowForTerms(chainId, deal.terms, deal.termsHash, known);
 }
 
 /** As dealEscrowAddress, for code that sends to the escrow: throws when none is configured or the deal's is unknown. */
 export function dealEscrow(deal: DealEscrowFields): Address {
   const a = dealEscrowAddress(deal);
-  if (!a) throw new Error("ESCROW_ADDRESS not configured (deploy contracts first)");
+  if (!a) throw new Error(env.ESCROW_ADDRESS ? "deal escrow unknown: its termsHash matches neither ESCROW_ADDRESS nor ESCROW_PREVIOUS_ADDRESSES" : "ESCROW_ADDRESS not configured (deploy contracts first)");
   if (!isKnownEscrow(a)) throw new Error(`deal escrow ${a} is neither ESCROW_ADDRESS nor in ESCROW_PREVIOUS_ADDRESSES`);
   return a;
 }
