@@ -42,7 +42,7 @@ Buyer wallet: permit (checked by Arc USDC), terms and acceptance (DealEscrow). S
     "name": "ProteusDealEscrow",
     "version": "1",
     "chainId": 5042,
-    "verifyingContract": "0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46"
+    "verifyingContract": "0xb82d45fA8b8514152659A0712e9267D7691eff36"
   },
   "primaryType": "Terms",
   "types": {

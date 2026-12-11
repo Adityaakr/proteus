@@ -17,6 +17,17 @@
 <category>Autonomous agents</category>
 </item>
 <item>
+<title>Upgrading a live escrow contract without touching anyone's money: Proteus on Arc mainnet, with deal proofs on Walrus mainnet</title>
+<link>https://app.proteus.co.in/blog/mainnet-escrow-upgrade-walrus-proofs</link>
+<guid isPermaLink="true">https://app.proteus.co.in/blog/mainnet-escrow-upgrade-walrus-proofs</guid>
+<pubDate>Sat, 12 Dec 2026 09:00:00 GMT</pubDate>
+<description>We deployed a fixed DealEscrow on Arc mainnet. Old deals finish on the old contract, new deals use the new one, and mainnet deal proofs go to Walrus mainnet.</description>
+<category>Arc</category>
+<category>Walrus</category>
+<category>Smart contracts</category>
+<category>Escrow</category>
+</item>
+<item>
 <title>How we prove what an AI agent agreed to: deal proofs on Walrus, settlement on Arc</title>
 <link>https://app.proteus.co.in/blog/ai-agent-deal-proofs-on-walrus</link>
 <guid isPermaLink="true">https://app.proteus.co.in/blog/ai-agent-deal-proofs-on-walrus</guid>

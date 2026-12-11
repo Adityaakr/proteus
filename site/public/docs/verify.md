@@ -12,7 +12,8 @@ For buyers, agents and auditors who want proof rather than our word. You will fi
 
 | Contract | Network | Address | Source |
 |---|---|---|---|
-| DealEscrow | Arc mainnet | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | [Sourcify](https://sourcify.dev/server/v2/contract/5042/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) |
+| DealEscrow (new deals) | Arc mainnet | [`0xb82d45fA8b8514152659A0712e9267D7691eff36`](https://explorer.arc.io/address/0xb82d45fA8b8514152659A0712e9267D7691eff36) | Deployed 2026-12-11 ([tx](https://explorer.arc.io/tx/0xcca69367bf1c71a4520002a7bfc6137c0ac03b1cdfc3dbc05d9d7cf0b7c3ecc9)); source verification pending |
+| DealEscrow (earlier deals) | Arc mainnet | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | [Sourcify](https://sourcify.dev/server/v2/contract/5042/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) |
 | DealEscrow | Arc testnet | [`0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`](https://explorer.testnet.arc.io/address/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) | [Sourcify](https://sourcify.dev/server/v2/contract/5042002/0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46) |
 | ProteusPolicyRegistry | Arc mainnet | [`0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B`](https://explorer.arc.io/address/0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B) | [Sourcify](https://sourcify.dev/server/v2/contract/5042/0x376dFc4f1D356E78cc46983478A0F2e12CA7C84B) |
 | ProteusPolicyRegistry | Arc testnet | [`0xa3f759525b5657182A8D7deCB0B40d4C66aC4A5A`](https://explorer.testnet.arc.io/address/0xa3f759525b5657182A8D7deCB0B40d4C66aC4A5A) | [Sourcify](https://sourcify.dev/server/v2/contract/5042002/0xa3f759525b5657182A8D7deCB0B40d4C66aC4A5A) |
@@ -68,14 +69,14 @@ _The buyer wallet was later found linked to a Shoonya team account in Proteus ([
 ### Read a deal on chain
 
 1. **Find the on-chain id.** It is `dealIdOnchain` in `GET /api/deals/{id}` and on the deal's public record, `GET /api/review/{publicId}`.
-2. **Open DealEscrow.** On the explorer's read tab for `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46`, or with any RPC client.
+2. **Open DealEscrow.** On the explorer's read tab for the deal's escrow, or with any RPC client. On Arc mainnet that is `0xb82d45fA8b8514152659A0712e9267D7691eff36` for deals opened after the December 2026 upgrade and `0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46` for earlier ones; the deal page and its public record name it.
 3. **Call the views.** `getDeal(dealId)` for the full record, `balances(dealId)` for deposit, settled, refunded and remaining, `refundableAt(dealId)` for when a refund opens.
 
 **Read balances:**
 
 ```bash
-# deposit, settled, refunded, remaining (micro-USDC)
-cast call 0x5085A8400C95B9Cf0c9a3552cCFf31eA45D06a46 \
+# deposit, settled, refunded, remaining (micro-USDC); use the deal's own escrow
+cast call 0xb82d45fA8b8514152659A0712e9267D7691eff36 \
   'balances(uint256)(uint256,uint256,uint256,uint256)' <dealIdOnchain> \
   --rpc-url https://rpc.mainnet.arc.io   # testnet: https://rpc.testnet.arc.io
 ```

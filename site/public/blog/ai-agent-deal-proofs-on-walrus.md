@@ -189,4 +189,4 @@ The deal goes ahead on Arc as usual. Walrus writes run in a background queue tha
 
 ### Is this on mainnet?
 
-Not yet. Records are written to Walrus testnet for deals on Arc testnet, and Walrus testnet is wiped every few months. Mainnet is the next step.
+When this post was written, no: records went to Walrus testnet. Since the mainnet escrow upgrade release, deals on the Arc mainnet app get their dossiers on Walrus mainnet. See the post on the mainnet escrow upgrade.
