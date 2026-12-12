@@ -198,7 +198,9 @@ On mainnet, storage costs real WAL. I measured it on Walrus mainnet on December 
 
 Most of the cost comes from encoding, not from our data. A dossier is about 4 KB. Walrus encodes every blob across its 1,000 shards so that it can be rebuilt even if many storage nodes fail, and a small blob comes out at about 63 MiB of encoded storage. That is the price of a record that does not depend on us. Walrus mainnet is also not wiped the way testnet is, so a mainnet proof lasts for as long as its storage is paid for.
 
-The proof wallet has 59.9 WAL and 3.65 SUI, enough for about 290 deals at a year of storage each.
+On December 12 the proof wallet ([\`0x1b41…7283\`](https://suiscan.xyz/mainnet/account/0x1b418e6c904fd85af500a5fc75bf987d6dc9fc4ce454c8fd1479626847837283)) held about 59.72 WAL and 3.633 SUI, read from Sui mainnet. That is enough for about 290 deals at a year of storage each.
+
+The first record on Walrus mainnet is already there. It is not a deal dossier: it is the deployment record for the new DealEscrow, with the contract address, the deploy transaction and the owner. Its blob ID is [\`QSnGwGGdzOcW0VONH9hGP_ni62VQd3SZNFoGVRZ3zDw\`](https://aggregator.walrus-mainnet.walrus.space/v1/blobs/QSnGwGGdzOcW0VONH9hGP_ni62VQd3SZNFoGVRZ3zDw), and it is entry 0 in the Morse publication [\`0xc57c…d86d\`](https://suiscan.xyz/mainnet/object/0xc57c0aa3966b6491fa6e92382eec729b612eb0731c6fe92b6e19b7985df3d86d).
 
 ## What we checked
 
@@ -213,7 +215,7 @@ One honest gap: the rehearsal ran before review changed the code. The review fix
 1. Verify the new contract's source on the Arc explorer.
 2. Switch the mainnet app to the new escrow, with the old one listed as earlier. New deals go to \`0xb82d…\`.
 3. Watch the old escrow drain. When this was written it held 0.25 USDC across its open deals. They settle and refund there as usual.
-4. Turn on Walrus mainnet proofs for the mainnet app. There is no mainnet dossier to link yet. The first one comes from the first deal funded after the switch.
+4. Turn on Walrus mainnet proofs for the mainnet app. The escrow deployment record is already on Walrus mainnet, but no deal dossier is yet. The first one comes from the first deal funded after the switch.
 
 ## Read the code
 
@@ -228,7 +230,7 @@ One honest gap: the rehearsal ran before review changed the code. The review fix
       { q: "Do I need to do anything about a deal I opened on the old escrow?", a: "No. It settles, refunds and closes on the contract it was signed for, the same as before. The app reads the deal's escrow from the deal itself." },
       { q: "Why not move the old deals to the new contract?", a: "Each deal is signed with EIP-712, and the signature names the contract the terms are for. A deal signed for the old escrow can only be funded and settled there. Moving it would need both sides to sign again." },
       { q: "What changed in the contract?", a: "Three fixes from an Olympix pre-audit scan on December 9, 2026: the escrow cannot be a party to its own deal, a deposit counts only if the full amount arrived, and refundUnused closes a deal whose prepaid amount was fully paid out." },
-      { q: "Are deal proofs on Walrus mainnet now?", a: "For the Arc mainnet app, yes, from this release. Proofs follow the Arc network: the mainnet app writes to Walrus mainnet and the testnet app to Walrus testnet. A mainnet proof is stored for 26 epochs of 14 days, about a year, at about 0.2 WAL each." },
+      { q: "Are deal proofs on Walrus mainnet now?", a: "For the Arc mainnet app, yes, from the time it switches to the new escrow and turns proofs on. The escrow deployment record is already on Walrus mainnet; the first deal dossier comes from the first deal funded after the switch. Proofs follow the Arc network: the mainnet app writes to Walrus mainnet and the testnet app to Walrus testnet. A mainnet proof is stored for 26 epochs of 14 days, about a year, at about 0.2 WAL each." },
       { q: "Is the contract audited?", a: "No. It has had an automated pre-audit scan, and we fixed what it found. It has not had a full audit." },
     ],
     related: ["ai-agent-deal-proofs-on-walrus", "usdc-escrow-pay-on-delivery", "how-ai-agents-buy-safely"],
